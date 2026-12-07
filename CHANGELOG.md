@@ -5,6 +5,10 @@
 [Full Changelog](https://github.com/netreconlab/Parse-Swift/compare/6.1.0...main), [API Documentation](https://swiftpackageindex.com/netreconlab/Parse-Swift/main/documentation/parseswift), [Tutorial Documentation](https://netreconlab.github.io/Parse-Swift/release/tutorials/parseswift/)
 * _Contributing to this repo? Add info about your change here to be included in the next release_
 
+__Fixes__
+* `ParseLiveQuery.close()` now closes the connection in any status, not only when connected, so a client stuck connecting on a dead socket can be reset.
+* `liveQueryMaxConnectionAttempts` is now enforced: after that many failed attempts in a row the client closes and stays closed until `open()` is called or a new subscription is made.
+
 ### 6.1.0
 [Full Changelog](https://github.com/netreconlab/Parse-Swift/compare/6.0.6...6.1.0), [Documentation](https://swiftpackageindex.com/netreconlab/Parse-Swift/6.1.0/documentation/parseswift)
 

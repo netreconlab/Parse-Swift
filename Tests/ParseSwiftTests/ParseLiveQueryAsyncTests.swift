@@ -71,12 +71,12 @@ class ParseLiveQueryAsyncTests: XCTestCase, @unchecked Sendable {
             XCTFail("Should have produced error")
         } catch {
             XCTAssertEqual(client.status, .socketNotEstablished)
-            guard let urlError = error as? URLError else {
-                throw XCTSkip("Skip this test when error cannot be unwrapped")
+            // `close()` leaves a fresh task that has not been resumed.
+            guard let parseError = error as? ParseError else {
+                XCTFail("Should have unwrapped as ParseError")
+                return
             }
-            // "Could not connect to the server"
-            // because webSocket connections are not intercepted.
-            XCTAssertTrue([-1003, -1004, -1022].contains(urlError.errorCode))
+            XCTAssertTrue(parseError.message.contains("before pinging server"))
         }
     }
 

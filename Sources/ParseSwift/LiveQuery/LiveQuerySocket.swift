@@ -93,11 +93,13 @@ extension LiveQuerySocket {
             return
         }
         await tasks.updateReceivers([task: true])
-		let delegates = await self.tasks.getDelegates()
 		do {
 
 			let result = try await task.receive()
 			await self.tasks.removeReceivers([task])
+			// Look up the delegate after receiving so a task that was
+			// removed while waiting (e.g. by `close()`) is not delivered.
+			let delegates = await self.tasks.getDelegates()
 
 			switch result {
 			case .string(let message):
@@ -121,6 +123,7 @@ extension LiveQuerySocket {
 
 		} catch {
 			await self.tasks.removeReceivers([task])
+			let delegates = await self.tasks.getDelegates()
 			delegates[task]?.receivedError(error)
 		}
     }

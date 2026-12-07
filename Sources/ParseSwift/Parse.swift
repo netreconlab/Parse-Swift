@@ -277,8 +277,9 @@ public func initialize(configuration: ParseConfiguration) async throws { // swif
  - parameter maxConnectionAttempts: Maximum number of times to try to connect to Parse Server.
  Defaults to 5.
  - parameter liveQueryConnectionAdditionalProperties: Send additional information when establishing Parse LiveQuery connections.
- - parameter liveQueryMaxConnectionAttempts: Maximum number of times to try to connect to a Parse
- LiveQuery Server. Defaults to 20.
+ - parameter liveQueryMaxConnectionAttempts: Maximum number of times in a row to try to connect to a Parse
+ LiveQuery Server. After that many failed attempts the client closes and stays closed until
+ `open()` is called or a new subscription is made. Defaults to 20.
  - parameter parseFileTransfer: Override the default transfer behavior for `ParseFile`'s.
  Allows for direct uploads to other file storage providers.
  - parameter authentication: A callback block that will be used to receive/accept/decline network challenges.

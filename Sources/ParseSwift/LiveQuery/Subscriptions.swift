@@ -56,6 +56,19 @@ extension Subscriptions {
     func removeAll() {
         self.current.removeAll()
     }
+
+    /// Moves every current subscription in front of the pending ones, in one step, and
+    /// returns the pending subscriptions in the order they should be sent.
+    func moveCurrentToPending() -> [(RequestId, ParseLiveQuery.SubscriptionRecord)] {
+        var moved = [(RequestId, ParseLiveQuery.SubscriptionRecord)]()
+        current.forEach { (key, value) in
+            moved.append((key, value))
+        }
+        current.removeAll()
+        moved.append(contentsOf: pending)
+        pending = moved
+        return moved
+    }
 }
 
 // MARK: PendingSubscriptions

@@ -296,7 +296,7 @@ Not attempting to open ParseLiveQuery socket anymore
 			Self.defaultClient = self
 		}
 		Task {
-			try? await self.resumeTask()
+			await self.resumeTaskIfNotClosed()
 		}
     }
 
@@ -365,19 +365,17 @@ Not attempting to open ParseLiveQuery socket anymore
         case .connected:
             if status >= self.status,
                let task = self.task {
-                attempts = 1
+                // Resubscribe to all subscriptions by moving them in front of pending.
+                // This is done in one step so subscriptions removed meanwhile
+                // (e.g. by `closeAll()`) are not put back.
+                let tempPendingSubscriptions = await self.subscriptions.moveCurrentToPending()
 
-                // Resubscribe to all subscriptions by moving them in front of pending
-                var tempPendingSubscriptions = [(RequestId, SubscriptionRecord)]()
-                let subscriptions = await self.subscriptions.getCurrent()
-                subscriptions.forEach { (key, value) in
-                    tempPendingSubscriptions.append((key, value))
+                // The connection may have been closed or replaced meanwhile.
+                guard self.task === task,
+                      !self.isDisconnectedByUser else {
+                    return
                 }
-                await self.subscriptions.removeAll()
-                let pending = await self.subscriptions.getPending()
-                tempPendingSubscriptions.append(contentsOf: pending)
-                await self.subscriptions.removeAllPending()
-                await self.subscriptions.updatePending(tempPendingSubscriptions)
+                attempts = 1
 
                 // Send all pending messages in order
                 for tempPendingSubscription in tempPendingSubscriptions {
@@ -423,6 +421,15 @@ extension ParseLiveQuery {
             break
         }
     }
+
+	/// Resumes the current task unless the user closed the connection, which may have
+	/// happened after the resume was scheduled (e.g. while waiting out a backoff).
+	func resumeTaskIfNotClosed() async {
+		guard !self.isDisconnectedByUser else {
+			return
+		}
+		try? await self.resumeTask()
+	}
 
     func removePendingSubscription(_ requestId: Int) async {
         await subscriptions.removePending([RequestId(value: requestId)])
@@ -502,12 +509,18 @@ extension ParseLiveQuery {
 extension ParseLiveQuery {
 
     /// Manually establish a connection to the `ParseLiveQuery` Server.
+    ///
+    /// When called by the user, the count of connection attempts starts over, so this also
+    /// reopens a client that closed after `liveQueryMaxConnectionAttempts` failed attempts.
     /// - parameter isUserWantsToConnect: Specifies if the user is calling this function. Defaults to **true**.
     /// - parameter completion: Returns `nil` if successful, an `Error` otherwise.
     public func open(isUserWantsToConnect: Bool = true,
                      completion: @escaping @Sendable (Error?) -> Void) {
         if isUserWantsToConnect {
             self.isDisconnectedByUser = false
+            // Start a fresh run of attempts so an earlier run that reached
+            // `liveQueryMaxConnectionAttempts` does not close the client again.
+            self.attempts = 1
         }
         if self.status == .connected ||
             self.isDisconnectedByUser {
@@ -531,6 +544,12 @@ extension ParseLiveQuery {
 				}
                 do {
                     try await URLSession.liveQuery.connect(task)
+                    // The connection may have been closed or replaced while connecting.
+                    guard self.task === task,
+                          !self.isDisconnectedByUser else {
+                        completion(nil)
+                        return
+                    }
                     await self.setStatus(.connecting)
                     completion(nil)
                 } catch {
@@ -544,7 +563,7 @@ extension ParseLiveQuery {
                 let nanoSeconds = UInt64(Utility.reconnectInterval(attempts) * 1_000_000_000)
                 try await Task.sleep(nanoseconds: nanoSeconds)
 
-                try? await self.resumeTask()
+				await self.resumeTaskIfNotClosed()
                 let error = ParseError(code: .otherCause,
                                        // swiftlint:disable:next line_length
                                        message: "ParseLiveQuery Error: attempted to open socket \(self.attempts) time(s)")
@@ -554,22 +573,30 @@ extension ParseLiveQuery {
     }
 
     /// Manually disconnect from the `ParseLiveQuery` Server.
+    ///
+    /// The connection is closed whatever its current status, so a client that is
+    /// stuck connecting on a dead socket can always be reset. Subscriptions are kept
+    /// and are sent again the next time the client connects.
     public func close() async {
-        if self.status == .connected {
-            self.task?.cancel(with: .goingAway, reason: nil)
-            self.isDisconnectedByUser = true
-            let oldTask = self.task
-            await self.setStatus(.socketNotEstablished)
-			if let oldTask = oldTask {
-				await URLSession.liveQuery.removeTask(oldTask)
-			}
-			// Prepare new task for future use.
-            let newTask = await URLSession.liveQuery.createTask(
-				self.url,
-				taskDelegate: self
-			)
-			self.task = newTask
-        }
+		self.isDisconnectedByUser = true
+		// Prepare new task for future use. It becomes the current task before
+		// the old one is torn down, so a status change for the old task that
+		// finishes meanwhile sees that it was replaced.
+		let newTask = await URLSession.liveQuery.createTask(
+			self.url,
+			taskDelegate: self
+		)
+		let oldTask = self.task
+		self.task = newTask
+		if let oldTask {
+			// Unregister the task before cancelling it so the failing
+			// receive of the cancelled task is not reported back to this client.
+			await URLSession.liveQuery.removeTask(oldTask)
+		}
+		if self.task === newTask {
+			await self.setStatus(.socketNotEstablished)
+		}
+		oldTask?.cancel(with: .goingAway, reason: nil)
     }
 
     /// Manually disconnect all sessions and subscriptions from the `ParseLiveQuery` Server.
