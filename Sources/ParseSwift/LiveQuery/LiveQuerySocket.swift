@@ -51,6 +51,9 @@ final class LiveQuerySocket: NSObject, @unchecked Sendable {
         let delegates = await tasks.getDelegates()
         for (_, client) in delegates {
             await client.close()
+            // Each subscription message was encoded once, with the session token
+            // of the time, and would be sent unchanged on every later connection.
+            await client.removeAllSubscriptions()
         }
     }
 }

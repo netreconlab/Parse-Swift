@@ -861,6 +861,58 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         return client
     }
 
+    func subscriptionRecord(_ requestId: RequestId) async throws -> ParseLiveQuery.SubscriptionRecord {
+        let query = GameScore.query("points" > 9)
+        let message = await SubscribeMessage<GameScore>(operation: .subscribe,
+                                                        requestId: requestId,
+                                                        query: query)
+        guard let record = ParseLiveQuery.SubscriptionRecord(query: query,
+                                                             message: message,
+                                                             handler: SubscriptionCallback(query: query)) else {
+            throw ParseError(code: .otherCause, message: "Should create subscription record")
+        }
+        return record
+    }
+
+    func testCloseAllRemovesSubscriptions() async throws {
+        let client = try await quietClient()
+        let otherClient = try await quietClient()
+        let currentId = RequestId(value: 1)
+        let pendingId = RequestId(value: 2)
+        for liveQuery in [client, otherClient] {
+            liveQuery.isDisconnectedByUser = false
+            await liveQuery.subscriptions.updateCurrent([currentId: try await subscriptionRecord(currentId)])
+            await liveQuery.subscriptions.updatePending([(pendingId, try await subscriptionRecord(pendingId))])
+        }
+
+        await client.closeAll()
+
+        for liveQuery in [client, otherClient] {
+            XCTAssertTrue(liveQuery.isDisconnectedByUser)
+            XCTAssertEqual(liveQuery.status, .socketNotEstablished)
+            let isEmpty = await liveQuery.subscriptions.isEmpty()
+            let isPendingEmpty = await liveQuery.subscriptions.isPendingEmpty()
+            XCTAssertTrue(isEmpty)
+            XCTAssertTrue(isPendingEmpty)
+        }
+    }
+
+    func testCloseKeepsSubscriptions() async throws {
+        let client = try await quietClient()
+        let currentId = RequestId(value: 1)
+        let pendingId = RequestId(value: 2)
+        client.isDisconnectedByUser = false
+        await client.subscriptions.updateCurrent([currentId: try await subscriptionRecord(currentId)])
+        await client.subscriptions.updatePending([(pendingId, try await subscriptionRecord(pendingId))])
+
+        await client.close()
+
+        let current = await client.subscriptions.getCurrent()
+        let pending = await client.subscriptions.getPending()
+        XCTAssertNotNil(current[currentId])
+        XCTAssertEqual(pending.first?.0, pendingId)
+    }
+
     func testReceiveErrorReconnects() async throws {
         let client = try await quietClient()
         let delegate = TestDelegate()
@@ -1022,25 +1074,10 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(client.isDisconnectedByUser)
 
         // Keep one current and one pending subscription.
-        let query = GameScore.query("points" > 9)
-        let handler = SubscriptionCallback(query: query)
         let currentId = RequestId(value: 1)
         let pendingId = RequestId(value: 2)
-        let currentMessage = await SubscribeMessage<GameScore>(operation: .subscribe,
-                                                               requestId: currentId,
-                                                               query: query)
-        let pendingMessage = await SubscribeMessage<GameScore>(operation: .subscribe,
-                                                               requestId: pendingId,
-                                                               query: query)
-        guard let currentRecord = ParseLiveQuery.SubscriptionRecord(query: query,
-                                                                    message: currentMessage,
-                                                                    handler: handler),
-              let pendingRecord = ParseLiveQuery.SubscriptionRecord(query: query,
-                                                                    message: pendingMessage,
-                                                                    handler: handler) else {
-            XCTFail("Should create subscription records")
-            return
-        }
+        let currentRecord = try await subscriptionRecord(currentId)
+        let pendingRecord = try await subscriptionRecord(pendingId)
         await client.subscriptions.updateCurrent([currentId: currentRecord])
         await client.subscriptions.updatePending([(pendingId, pendingRecord)])
         client.attempts = 5

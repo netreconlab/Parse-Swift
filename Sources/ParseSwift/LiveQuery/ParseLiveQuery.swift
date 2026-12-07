@@ -652,10 +652,23 @@ extension ParseLiveQuery {
 		return (true, oldTask)
 	}
 
-    /// Manually disconnect all sessions and subscriptions from the `ParseLiveQuery` Server.
+    /**
+     Manually disconnect all sessions and subscriptions from the `ParseLiveQuery` Server.
+
+     Every client is closed and forgets its current and pending subscriptions, so they are
+     not sent again on a later connection. This also happens when the current user logs out:
+     each subscription carries the session token it was made with, so create new subscriptions
+     after the next login.
+     */
     public func closeAll() async {
         await URLSession.liveQuery.closeAll()
     }
+
+	/// Forgets every current and pending subscription without contacting the server.
+	func removeAllSubscriptions() async {
+		await subscriptions.removeAll()
+		await subscriptions.removeAllPending()
+	}
 
     /**
      Sends a ping frame from the client side, with a closure to receive the pong from the server endpoint.
