@@ -396,6 +396,16 @@ Not attempting to open ParseLiveQuery socket anymore
 extension ParseLiveQuery {
 
     func resumeTask() async throws {
+		try await resumeTask(isClosedChecked: false)
+    }
+
+	/// Resumes the current task unless the user closed the connection, which may have
+	/// happened after the resume was scheduled (e.g. while waiting out a backoff).
+	func resumeTaskIfNotClosed() async {
+		try? await self.resumeTask(isClosedChecked: true)
+	}
+
+	private func resumeTask(isClosedChecked: Bool) async throws {
 		guard let task else {
 			throw ParseError(
 				code: .other,
@@ -404,17 +414,17 @@ extension ParseLiveQuery {
 		}
         switch task.state {
         case .suspended:
-			task.resume()
+			// Do nothing if the task was replaced, or the connection was closed, meanwhile.
+			guard resumeIfCurrent(task, isClosedChecked: isClosedChecked) else {
+				return
+			}
             await URLSession.liveQuery.receive(task)
         case .completed, .canceling:
-            let oldTask = task
-			await URLSession.liveQuery.removeTask(oldTask)
-			let newTask = await URLSession.liveQuery.createTask(
-				self.url,
-				taskDelegate: self
-			)
-			self.task = newTask
-			try await resumeTask()
+			// If another caller replaced the task first, that caller starts the new one.
+			guard await replaceTask(expected: task) else {
+				return
+			}
+			try await resumeTask(isClosedChecked: isClosedChecked)
         case .running:
             try await self.open(isUserWantsToConnect: false)
         @unknown default:
@@ -422,13 +432,22 @@ extension ParseLiveQuery {
         }
     }
 
-	/// Resumes the current task unless the user closed the connection, which may have
-	/// happened after the resume was scheduled (e.g. while waiting out a backoff).
-	func resumeTaskIfNotClosed() async {
-		guard !self.isDisconnectedByUser else {
-			return
+	/// Resumes `task` only if it is still the current task and, when `isClosedChecked`
+	/// is **true**, the user has not closed the connection. Both are checked and the task
+	/// is resumed while holding the task lock, so `close()` or `reconnect()` cannot swap
+	/// in a new task in between.
+	private func resumeIfCurrent(
+		_ task: URLSessionWebSocketTask,
+		isClosedChecked: Bool
+	) -> Bool {
+		taskLock.lock()
+		defer { taskLock.unlock() }
+		guard _task === task,
+			  !isClosedChecked || !isDisconnectedByUser else {
+			return false
 		}
-		try? await self.resumeTask()
+		task.resume()
+		return true
 	}
 
     func removePendingSubscription(_ requestId: Int) async {
@@ -558,7 +577,10 @@ extension ParseLiveQuery {
                 return
             }
         } else {
-            self.attempts += 1
+            // A user-started run counts its first attempt as 1, set above.
+            if !isUserWantsToConnect {
+                self.attempts += 1
+            }
             Task {
                 let nanoSeconds = UInt64(Utility.reconnectInterval(attempts) * 1_000_000_000)
                 try await Task.sleep(nanoseconds: nanoSeconds)

@@ -16,17 +16,26 @@ import FoundationNetworking
 extension ParseLiveQuery: LiveQuerySocketDelegate {
 
     func status(_ status: LiveQuerySocket.Status,
+                from task: URLSessionWebSocketTask,
                 closeCode: URLSessionWebSocketTask.CloseCode? = nil,
                 reason: Data? = nil) async {
         switch status {
 
         case .open:
+            // Ignore a task that was replaced, e.g. by `reconnect()` while it was opening.
+            guard self.task === task else {
+                return
+            }
             await self.setStatus(.socketEstablished)
             Task {
                 try? await self.open(isUserWantsToConnect: false)
             }
         case .closed:
 			self.receiveDelegate?.closedSocket(closeCode, reason: reason)
+            // A replaced task closing says nothing about the current connection.
+            guard self.task === task else {
+                return
+            }
             await self.setStatus(.socketNotEstablished)
             if !self.isDisconnectedByUser {
                 // Try to reconnect
@@ -114,28 +123,20 @@ extension ParseLiveQuery: LiveQuerySocketDelegate {
                 }
 
                 let subscriptions = await self.subscriptions.getCurrent()
-                let pending = await self.subscriptions.getPending()
                 switch preliminaryMessage.op {
                 case .subscribed:
-                    guard let subscribed = pending
-                        .first(where: { $0.0.value == preliminaryMessage.requestId }) else {
+                    // Promote in one step so a subscription forgotten meanwhile,
+                    // e.g. by `closeAll()`, is not put back.
+                    let requestId = RequestId(value: preliminaryMessage.requestId)
+                    guard let promoted = await self.subscriptions.promotePending(requestId) else {
                         let error = ParseError(code: .otherCause,
                                                // swiftlint:disable:next line_length
                                                message: "ParseLiveQuery Error: Received a subscription with requestId: \(preliminaryMessage.requestId) from a server, but this is not a pending subscription.")
 						self.receiveDelegate?.received(error)
                         return
                     }
-                    let requestId = RequestId(value: preliminaryMessage.requestId)
-                    let isNew: Bool
-                    if subscriptions[requestId] != nil {
-                        isNew = false
-                    } else {
-                        isNew = true
-                    }
-                    await self.subscriptions.updateCurrent([subscribed.0: subscribed.1])
-                    await self.subscriptions.removePending([subscribed.0])
                     self.notificationQueue.async {
-                        subscribed.1.subscribeHandlerClosure?(isNew)
+                        promoted.record.subscribeHandlerClosure?(promoted.isNew)
                     }
                 case .unsubscribed:
                     let requestId = RequestId(value: preliminaryMessage.requestId)

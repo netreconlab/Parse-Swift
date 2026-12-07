@@ -155,6 +155,7 @@ extension LiveQuerySocket: URLSessionWebSocketDelegate {
         Task {
             let delegates = await tasks.getDelegates()
             await delegates[webSocketTask]?.status(.open,
+                                                   from: webSocketTask,
                                                    closeCode: nil,
                                                    reason: nil)
         }
@@ -167,6 +168,7 @@ extension LiveQuerySocket: URLSessionWebSocketDelegate {
         Task {
             let delegates = await tasks.getDelegates()
             await delegates[webSocketTask]?.status(.closed,
+                                                   from: webSocketTask,
                                                    closeCode: closeCode,
                                                    reason: reason)
         }

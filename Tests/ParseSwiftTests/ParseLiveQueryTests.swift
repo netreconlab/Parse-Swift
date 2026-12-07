@@ -628,7 +628,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
             throw XCTSkip("Skip this test when the receiving task is nil")
         }
         XCTAssertEqual(receivingTask, true)
-        await client.status(.closed, closeCode: .goingAway, reason: nil)
+        await client.status(.closed, from: client.task, closeCode: .goingAway, reason: nil)
 
         let nanoSeconds = UInt64(1 * 1_000_000_000)
         try await Task.sleep(nanoseconds: nanoSeconds)
@@ -837,7 +837,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         client.open { _ in }
 
         XCTAssertFalse(client.isDisconnectedByUser)
-        XCTAssertEqual(client.attempts, 2)
+        XCTAssertEqual(client.attempts, 1)
         // The task is resumed after a backoff of less than 3 seconds.
         var isResumed = false
         for _ in 0 ..< 400 {
@@ -850,6 +850,144 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(isResumed)
         // The limit was not reached again, so the client was not closed again.
         XCTAssertFalse(client.isDisconnectedByUser)
+    }
+
+    func testOpenWithOneMaxAttemptMakesOneAttempt() async throws {
+        let maxAttempts = Parse.configuration.liveQueryMaxConnectionAttempts
+        let isDontCloseSocket = Parse.configuration.isTestingLiveQueryDontCloseSocket
+        Parse.configuration.liveQueryMaxConnectionAttempts = 1
+        Parse.configuration.isTestingLiveQueryDontCloseSocket = false
+        defer {
+            Parse.configuration.liveQueryMaxConnectionAttempts = maxAttempts
+            Parse.configuration.isTestingLiveQueryDontCloseSocket = isDontCloseSocket
+        }
+        let client = try await quietClient()
+        guard let task = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+
+        client.open { _ in }
+
+        // The user's open is the first attempt, so the limit is not reached yet.
+        XCTAssertEqual(client.attempts, 1)
+        var isResumed = false
+        for _ in 0 ..< 200 {
+            if task.state != .suspended {
+                isResumed = true
+                break
+            }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        // The client was not closed before making its one attempt. With no server,
+        // that attempt fails and the client then closes without retrying.
+        XCTAssertTrue(isResumed)
+    }
+
+    func testStatusFromReplacedTaskIsIgnored() async throws {
+        let client = try await quietClient()
+        let delegate = TestDelegate()
+        client.receiveDelegate = delegate
+        client.isDisconnectedByUser = false
+        guard let staleTask = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        await client.replaceTask()
+
+        // An open from a task replaced mid-handshake does not establish the socket.
+        await client.status(.open, from: staleTask)
+        XCTAssertEqual(client.status, .socketNotEstablished)
+
+        await client.setStatus(.connected)
+        XCTAssertEqual(client.status, .connected)
+        let attempts = client.attempts
+
+        // A close from a replaced task is reported but does not touch the current connection.
+        await client.status(.closed, from: staleTask, closeCode: .goingAway, reason: nil)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(delegate.code, .goingAway)
+        XCTAssertEqual(client.status, .connected)
+        XCTAssertEqual(client.attempts, attempts)
+    }
+
+    func testResumeCompletedTaskReplacesIt() async throws {
+        let client = try await quietClient()
+        guard let oldTask = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        oldTask.cancel()
+        for _ in 0 ..< 100 where oldTask.state == .suspended {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        // The client stays closed so a failed connection does not start a reconnect.
+        try await client.resumeTask()
+
+        guard let newTask = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        XCTAssertFalse(newTask === oldTask)
+        XCTAssertNotEqual(newTask.state, .suspended)
+        let delegates = await URLSession.liveQuery.tasks.delegates
+        XCTAssertNil(delegates[oldTask])
+        XCTAssertNotNil(delegates[newTask])
+        await client.close()
+    }
+
+    func testSubscribedAfterSubscriptionsForgottenIsNotRestored() async throws {
+        let client = try await quietClient()
+        let delegate = TestDelegate()
+        client.receiveDelegate = delegate
+        client.isDisconnectedByUser = false
+        await client.setStatus(.connected)
+        client.clientId = "yolo"
+        let requestId = RequestId(value: 1)
+        await client.subscriptions.updatePending([(requestId, try await subscriptionRecord(requestId))])
+
+        // `closeAll()` forgets the subscription before the server acknowledges it.
+        await client.removeAllSubscriptions()
+        let installationId = try await BaseParseInstallation.current().installationId
+        let response = PreliminaryMessageResponse(op: .subscribed,
+                                                  requestId: requestId.value,
+                                                  clientId: "yolo",
+                                                  installationId: installationId)
+        await client.received(try ParseCoding.jsonEncoder().encode(response))
+
+        let current = await client.subscriptions.getCurrent()
+        let isPendingEmpty = await client.subscriptions.isPendingEmpty()
+        XCTAssertTrue(current.isEmpty)
+        XCTAssertTrue(isPendingEmpty)
+        XCTAssertTrue(delegate.error?.message.contains("not a pending subscription") ?? false)
+    }
+
+    func testPromotePending() async throws {
+        let subscriptions = Subscriptions()
+        let requestId = RequestId(value: 1)
+        let record = try await subscriptionRecord(requestId)
+        var promoted = await subscriptions.promotePending(requestId)
+        XCTAssertNil(promoted)
+
+        await subscriptions.updatePending([(requestId, record)])
+        promoted = await subscriptions.promotePending(requestId)
+        XCTAssertEqual(promoted?.record, record)
+        XCTAssertEqual(promoted?.isNew, true)
+        var current = await subscriptions.getCurrent()
+        XCTAssertEqual(current[requestId], record)
+        var isPendingEmpty = await subscriptions.isPendingEmpty()
+        XCTAssertTrue(isPendingEmpty)
+
+        // Already current, so it is not new.
+        await subscriptions.updateCurrent([requestId: record])
+        await subscriptions.updatePending([(requestId, record)])
+        promoted = await subscriptions.promotePending(requestId)
+        XCTAssertEqual(promoted?.isNew, false)
+        current = await subscriptions.getCurrent()
+        XCTAssertEqual(current.count, 1)
+        isPendingEmpty = await subscriptions.isPendingEmpty()
+        XCTAssertTrue(isPendingEmpty)
     }
 
     func quietClient() async throws -> ParseLiveQuery {
@@ -1221,7 +1359,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         if let oldTask = oldTask {
             await URLSession.liveQuery.removeTask(oldTask)
         }
-        await client.status(.open)
+        await client.status(.open, from: client.task)
         let installationId = try await BaseParseInstallation.current().installationId
         let response = ConnectionResponse(op: .connected,
                                           clientId: "yolo",

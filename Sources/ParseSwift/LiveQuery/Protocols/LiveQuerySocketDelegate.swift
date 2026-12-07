@@ -13,6 +13,7 @@ import FoundationNetworking
 
 protocol LiveQuerySocketDelegate: NSObjectProtocol, Sendable {
     func status(_ status: LiveQuerySocket.Status,
+                from task: URLSessionWebSocketTask,
                 closeCode: URLSessionWebSocketTask.CloseCode?,
                 reason: Data?) async
     func close() async

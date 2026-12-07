@@ -95,6 +95,20 @@ extension Subscriptions {
     func removeAllPending() {
         self.pending.removeAll()
     }
+
+    /// Moves a pending subscription to the current ones in one step.
+    /// - returns: The subscription and whether it is new, or `nil` if it is no longer pending.
+    func promotePending(
+        _ requestId: RequestId
+    ) -> (record: ParseLiveQuery.SubscriptionRecord, isNew: Bool)? {
+        guard let record = pending.first(where: { $0.0 == requestId })?.1 else {
+            return nil
+        }
+        let isNew = current[requestId] == nil
+        pending.removeAll(where: { $0.0 == requestId })
+        current[requestId] = record
+        return (record, isNew)
+    }
 }
 
 #endif
