@@ -108,7 +108,7 @@ public struct ParseConfiguration {
 
     /// Maximum number of times in a row to try to connect to a Parse LiveQuery Server.
     /// After that many failed attempts the client closes and stays closed until
-    /// `open()` is called or a new subscription is made. Defaults to 20.
+    /// `open()` or `reconnect()` is called or a new subscription is made. Defaults to 20.
     public internal(set) var liveQueryMaxConnectionAttempts: Int = 20
 
     public internal(set) var primitiveStore: ParsePrimitiveStorable
@@ -170,7 +170,7 @@ public struct ParseConfiguration {
      - parameter liveQueryConnectionAdditionalProperties: Send additional information when establishing Parse LiveQuery connections.
      - parameter liveQueryMaxConnectionAttempts: Maximum number of times in a row to try to connect to a Parse
      LiveQuery Server. After that many failed attempts the client closes and stays closed until
-     `open()` is called or a new subscription is made. Defaults to 20.
+     `open()` or `reconnect()` is called or a new subscription is made. Defaults to 20.
      - parameter parseFileTransfer: Override the default transfer behavior for `ParseFile`'s.
      Allows for direct uploads to other file storage providers.
      - parameter authentication: A callback block that will be used to receive/accept/decline network challenges.

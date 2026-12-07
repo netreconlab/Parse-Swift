@@ -582,6 +582,24 @@ extension ParseLiveQuery {
 		await replaceTask()
     }
 
+    /**
+     Drops the current connection, whatever its status, and connects again on a new socket.
+
+     Use this when the connection may have died without the client noticing, for example
+     when a ping fails or the app returns to the foreground. Unlike calling `close()` and
+     then `open()`, it connects right away instead of after a backoff, and the count of
+     connection attempts starts over. Subscriptions are kept: every current and pending
+     subscription is sent again once the new socket connects.
+     */
+    public func reconnect() async {
+		self.isDisconnectedByUser = false
+		self.attempts = 1
+		await replaceTask()
+		Task {
+			await self.resumeTaskIfNotClosed()
+		}
+    }
+
 	/**
 	 Makes a fresh task that has not been resumed the current task, then drops the old one.
 

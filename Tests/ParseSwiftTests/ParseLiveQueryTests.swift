@@ -981,6 +981,87 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertNil(delegates[task])
     }
 
+    func testReconnectAfterClose() async throws {
+        let client = try await quietClient()
+        guard let closedTask = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        XCTAssertTrue(client.isDisconnectedByUser)
+
+        // Keep one current and one pending subscription.
+        let query = GameScore.query("points" > 9)
+        let handler = SubscriptionCallback(query: query)
+        let currentId = RequestId(value: 1)
+        let pendingId = RequestId(value: 2)
+        let currentMessage = await SubscribeMessage<GameScore>(operation: .subscribe,
+                                                               requestId: currentId,
+                                                               query: query)
+        let pendingMessage = await SubscribeMessage<GameScore>(operation: .subscribe,
+                                                               requestId: pendingId,
+                                                               query: query)
+        guard let currentRecord = ParseLiveQuery.SubscriptionRecord(query: query,
+                                                                    message: currentMessage,
+                                                                    handler: handler),
+              let pendingRecord = ParseLiveQuery.SubscriptionRecord(query: query,
+                                                                    message: pendingMessage,
+                                                                    handler: handler) else {
+            XCTFail("Should create subscription records")
+            return
+        }
+        await client.subscriptions.updateCurrent([currentId: currentRecord])
+        await client.subscriptions.updatePending([(pendingId, pendingRecord)])
+        client.attempts = 5
+
+        await client.reconnect()
+
+        XCTAssertFalse(client.isDisconnectedByUser)
+        XCTAssertLessThan(client.attempts, 5)
+        XCTAssertFalse(client.task === closedTask)
+        guard let newTask = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        let delegates = await URLSession.liveQuery.tasks.delegates
+        XCTAssertNil(delegates[closedTask])
+
+        // The new task is resumed without waiting for a backoff.
+        var isResumed = false
+        for _ in 0 ..< 100 {
+            if newTask.state != .suspended {
+                isResumed = true
+                break
+            }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(isResumed)
+
+        let current = await client.subscriptions.getCurrent()
+        let pending = await client.subscriptions.getPending()
+        XCTAssertEqual(current[currentId], currentRecord)
+        XCTAssertEqual(pending.count, 1)
+        XCTAssertEqual(pending.first?.0, pendingId)
+    }
+
+    func testReconnectWhenConnecting() async throws {
+        let client = try await quietClient()
+        client.isDisconnectedByUser = false
+        await client.setStatus(.socketEstablished)
+        await client.setStatus(.connecting)
+        guard let originalTask = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        XCTAssertEqual(client.status, .connecting)
+
+        await client.reconnect()
+
+        XCTAssertFalse(client.task === originalTask)
+        XCTAssertNotEqual(client.status, .connecting)
+        let delegates = await URLSession.liveQuery.tasks.delegates
+        XCTAssertNil(delegates[originalTask])
+    }
+
     func testPingSocketNotEstablished() async throws {
         guard let client = ParseLiveQuery.defaultClient else {
             XCTFail("Should be able to get client")
