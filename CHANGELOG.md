@@ -7,6 +7,7 @@
 
 __New features__
 * Add `ParseLiveQuery.reconnect()`, which drops the current connection in any status and connects again right away, keeping all subscriptions.
+* Add `liveQueryMaxMessageSize` to `ParseConfiguration` and `ParseSwift.initialize()`, defaulting to 16 MiB, since `URLSessionWebSocketTask`'s default of 1 MiB dropped the socket on larger LiveQuery events.
 
 __Fixes__
 * `ParseLiveQuery.close()` now closes the connection in any status, not only when connected, so a client stuck connecting on a dead socket can be reset.

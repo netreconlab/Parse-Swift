@@ -36,6 +36,8 @@ final class LiveQuerySocket: NSObject, @unchecked Sendable {
 
     func createTask(_ url: URL, taskDelegate: LiveQuerySocketDelegate) async -> URLSessionWebSocketTask {
         let task = session.webSocketTask(with: url)
+        // A message larger than this fails the receive and drops the socket.
+        task.maximumMessageSize = Parse.configuration.liveQueryMaxMessageSize
         await tasks.updateDelegates([task: taskDelegate])
         return task
     }

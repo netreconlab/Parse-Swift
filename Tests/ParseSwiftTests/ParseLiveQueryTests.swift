@@ -272,6 +272,38 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(Parse.configuration.liveQueryConnectionAdditionalProperties)
     }
 
+    func testDefaultMaxMessageSize() async throws {
+        XCTAssertEqual(Parse.configuration.liveQueryMaxMessageSize, 16 * 1024 * 1024)
+        guard let client = ParseLiveQuery.defaultClient,
+              let task = client.task else {
+            XCTFail("Should be able to get client and task")
+            return
+        }
+        XCTAssertEqual(task.maximumMessageSize, 16 * 1024 * 1024)
+    }
+
+    func testInitLiveQueryMaxMessageSize() async throws {
+        guard let url = URL(string: "http://localhost:1337/parse") else {
+            XCTFail("Should create valid URL")
+            return
+        }
+        try await ParseSwift.initialize(applicationId: "applicationId",
+                                        clientKey: "clientKey",
+                                        primaryKey: "primaryKey",
+                                        maintenanceKey: "maintenanceKey",
+                                        serverURL: url,
+                                        liveQueryMaxConnectionAttempts: 1,
+                                        liveQueryMaxMessageSize: 4 * 1024 * 1024,
+                                        testing: true,
+                                        testLiveQueryDontCloseSocket: true)
+        XCTAssertEqual(Parse.configuration.liveQueryMaxMessageSize, 4 * 1024 * 1024)
+        let client = try await ParseLiveQuery()
+        XCTAssertEqual(client.task.maximumMessageSize, 4 * 1024 * 1024)
+        await client.close()
+        // Replacement tasks use the configured size too.
+        XCTAssertEqual(client.task.maximumMessageSize, 4 * 1024 * 1024)
+    }
+
     func testStandardMessageEncoding() async throws {
         guard let installationId = await BaseParseInstallation.currentContainer().installationId else {
             XCTFail("Should have installationId")

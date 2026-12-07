@@ -111,6 +111,14 @@ public struct ParseConfiguration {
     /// `open()` or `reconnect()` is called or a new subscription is made. Defaults to 20.
     public internal(set) var liveQueryMaxConnectionAttempts: Int = 20
 
+    /// The largest message, in bytes, that a Parse LiveQuery connection accepts from the server.
+    /// A larger message fails the connection, and the event it carried is lost.
+    /// `URLSessionWebSocketTask` allows only 1 MiB by default. This defaults to 16 MiB, the
+    /// MongoDB document limit, which fits most events but is a heuristic, not a guarantee:
+    /// an `update` event carries both the object and its original, and its JSON can be larger
+    /// than the stored document. Raise it if your objects are large.
+    public internal(set) var liveQueryMaxMessageSize: Int = 16_777_216
+
     public internal(set) var primitiveStore: ParsePrimitiveStorable
     /**
      Override the default transfer behavior for `ParseFile`'s.
@@ -171,6 +179,8 @@ public struct ParseConfiguration {
      - parameter liveQueryMaxConnectionAttempts: Maximum number of times in a row to try to connect to a Parse
      LiveQuery Server. After that many failed attempts the client closes and stays closed until
      `open()` or `reconnect()` is called or a new subscription is made. Defaults to 20.
+     - parameter liveQueryMaxMessageSize: The largest message, in bytes, that a Parse LiveQuery
+     connection accepts from the server. A larger message fails the connection. Defaults to 16 MiB.
      - parameter parseFileTransfer: Override the default transfer behavior for `ParseFile`'s.
      Allows for direct uploads to other file storage providers.
      - parameter authentication: A callback block that will be used to receive/accept/decline network challenges.
@@ -205,6 +215,7 @@ public struct ParseConfiguration {
         maxConnectionAttempts: Int = 5,
         liveQueryConnectionAdditionalProperties: Bool = true,
         liveQueryMaxConnectionAttempts: Int = 20,
+        liveQueryMaxMessageSize: Int = 16_777_216,
         parseFileTransfer: ParseFileTransferable? = nil,
         authentication: (@Sendable (URLAuthenticationChallenge,
                           (URLSession.AuthChallengeDisposition,
@@ -233,6 +244,7 @@ public struct ParseConfiguration {
         self.maxConnectionAttempts = maxConnectionAttempts
         self.liveQueryConnectionAdditionalProperties = liveQueryConnectionAdditionalProperties
         self.liveQueryMaxConnectionAttempts = liveQueryMaxConnectionAttempts
+        self.liveQueryMaxMessageSize = liveQueryMaxMessageSize
         self.parseFileTransfer = parseFileTransfer ?? ParseFileDefaultTransfer()
         self.primitiveStore = primitiveStore ?? InMemoryPrimitiveStore()
     }
