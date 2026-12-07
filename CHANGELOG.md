@@ -6,14 +6,14 @@
 * _Contributing to this repo? Add info about your change here to be included in the next release_
 
 __New features__
-* Add `ParseLiveQuery.reconnect()`, which drops the current connection in any status and connects again right away, keeping all subscriptions.
-* Add `liveQueryMaxMessageSize` to `ParseConfiguration` and `ParseSwift.initialize()`, defaulting to 16 MiB, since `URLSessionWebSocketTask`'s default of 1 MiB dropped the socket on larger LiveQuery events.
+* Add `ParseLiveQuery.reconnect()`, which drops the current connection in any status and connects again right away, keeping all subscriptions ([#271](https://github.com/netreconlab/Parse-Swift/pull/271)), thanks to [Scott Joing](https://github.com/sjmn).
+* Add `liveQueryMaxMessageSize` to `ParseConfiguration` and `ParseSwift.initialize()`, defaulting to 16 MiB, since `URLSessionWebSocketTask`'s default of 1 MiB dropped the socket on larger LiveQuery events ([#271](https://github.com/netreconlab/Parse-Swift/pull/271)), thanks to [Scott Joing](https://github.com/sjmn).
 
 __Fixes__
-* `ParseLiveQuery.close()` now closes the connection in any status, not only when connected, so a client stuck connecting on a dead socket can be reset.
-* `liveQueryMaxConnectionAttempts` is now enforced: after that many failed attempts in a row the client closes and stays closed until `open()` or `reconnect()` is called or a new subscription is made.
-* `ParseLiveQuery` now reconnects after any socket receive failure, and transient errors that used to trigger a silent reconnect (`ENOTCONN`, `URLError` -1001, -1005, -1011) are now also reported to `receiveDelegate`.
-* `ParseLiveQuery.closeAll()`, which also runs on logout, now removes all current and pending subscriptions, so they are no longer sent again with the previous user's session token.
+* `ParseLiveQuery.close()` now closes the connection in any status, not only when connected, so a client stuck connecting on a dead socket can be reset ([#271](https://github.com/netreconlab/Parse-Swift/pull/271)), thanks to [Scott Joing](https://github.com/sjmn).
+* `liveQueryMaxConnectionAttempts` is now enforced: after that many failed attempts in a row the client closes and stays closed until `open()` or `reconnect()` is called or a new subscription is made ([#271](https://github.com/netreconlab/Parse-Swift/pull/271)), thanks to [Scott Joing](https://github.com/sjmn).
+* `ParseLiveQuery` now reconnects after any socket receive failure, and transient errors that used to trigger a silent reconnect (`ENOTCONN`, `URLError` -1001, -1005, -1011) are now also reported to `receiveDelegate` ([#271](https://github.com/netreconlab/Parse-Swift/pull/271)), thanks to [Scott Joing](https://github.com/sjmn).
+* `ParseLiveQuery.closeAll()`, which also runs on logout, now removes all current and pending subscriptions, so they are no longer sent again with the previous user's session token ([#271](https://github.com/netreconlab/Parse-Swift/pull/271)), thanks to [Scott Joing](https://github.com/sjmn).
 
 ### 6.1.0
 [Full Changelog](https://github.com/netreconlab/Parse-Swift/compare/6.0.6...6.1.0), [Documentation](https://swiftpackageindex.com/netreconlab/Parse-Swift/6.1.0/documentation/parseswift)
