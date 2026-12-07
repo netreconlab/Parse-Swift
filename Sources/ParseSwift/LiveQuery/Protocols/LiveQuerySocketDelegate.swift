@@ -16,7 +16,7 @@ protocol LiveQuerySocketDelegate: NSObjectProtocol, Sendable {
                 closeCode: URLSessionWebSocketTask.CloseCode?,
                 reason: Data?) async
     func close() async
-    func receivedError(_ error: Error)
+    func receivedError(_ error: Error, from task: URLSessionWebSocketTask)
     func receivedUnsupported(_ data: Data?, socketMessage: URLSessionWebSocketTask.Message?)
     func received(challenge: URLAuthenticationChallenge,
                   completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void)

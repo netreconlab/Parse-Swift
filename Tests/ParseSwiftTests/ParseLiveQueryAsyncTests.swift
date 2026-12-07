@@ -93,7 +93,8 @@ class ParseLiveQueryAsyncTests: XCTestCase, @unchecked Sendable {
             _ = try await client.sendPing()
             XCTFail("Should have produced error")
         } catch {
-            XCTAssertEqual(client.status, .connected)
+            // The socket fails because websockets are not intercepted, so the client
+            // may already be reconnecting and its status is not checked here.
             XCTAssertNotNil(error) // Should have error because testcases do not intercept websocket
         }
     }

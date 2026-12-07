@@ -797,6 +797,10 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         }
         XCTAssertTrue(client.isDisconnectedByUser)
         try await Task.sleep(nanoseconds: 100_000_000)
+        guard let closedTask = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
 
         client.open { _ in }
 
@@ -805,14 +809,176 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         // The task is resumed after a backoff of less than 3 seconds.
         var isResumed = false
         for _ in 0 ..< 400 {
-            if client.task.state != .suspended {
+            if closedTask.state != .suspended {
                 isResumed = true
                 break
             }
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         XCTAssertTrue(isResumed)
+        // The limit was not reached again, so the client was not closed again.
         XCTAssertFalse(client.isDisconnectedByUser)
+    }
+
+    func quietClient() async throws -> ParseLiveQuery {
+        let client = try await ParseLiveQuery()
+        // Stop the connection attempt started by init so the test controls the task.
+        await client.close()
+        // Let the resume scheduled by init run and see the client is closed.
+        try await Task.sleep(nanoseconds: 200_000_000)
+        return client
+    }
+
+    func testReceiveErrorReconnects() async throws {
+        let client = try await quietClient()
+        let delegate = TestDelegate()
+        client.receiveDelegate = delegate
+        client.attempts = 0 // So the reconnect does not wait.
+        client.isDisconnectedByUser = false
+        await client.setStatus(.connected)
+        guard let originalTask = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        // Not one of the codes that used to reconnect.
+        client.receivedError(URLError(.notConnectedToInternet), from: originalTask)
+
+        var isReplaced = false
+        for _ in 0 ..< 200 {
+            if client.task !== originalTask {
+                isReplaced = true
+                break
+            }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(isReplaced)
+        XCTAssertNotEqual(originalTask.state, .running)
+        XCTAssertNotEqual(originalTask.state, .suspended)
+        XCTAssertNotEqual(client.status, .connected)
+        XCTAssertGreaterThanOrEqual(delegate.errorCount, 1)
+        let delegates = await URLSession.liveQuery.tasks.delegates
+        XCTAssertNil(delegates[originalTask])
+    }
+
+    func testReceiveErrorAfterCloseDoesNotReconnect() async throws {
+        let client = try await quietClient()
+        let delegate = TestDelegate()
+        client.receiveDelegate = delegate
+        guard let task = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        let attempts = client.attempts
+        client.receivedError(URLError(.notConnectedToInternet), from: task)
+
+        let nanoSeconds = UInt64(1 * 1_000_000_000)
+        try await Task.sleep(nanoseconds: nanoSeconds)
+        XCTAssertEqual(delegate.errorCount, 1)
+        XCTAssertTrue(client.task === task)
+        XCTAssertEqual(task.state, .suspended)
+        XCTAssertEqual(client.attempts, attempts)
+        XCTAssertEqual(client.status, .socketNotEstablished)
+    }
+
+    func testReceiveParseErrorDoesNotReconnect() async throws {
+        let client = try await quietClient()
+        let delegate = TestDelegate()
+        client.receiveDelegate = delegate
+        client.isDisconnectedByUser = false
+        await client.setStatus(.connected)
+        guard let task = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        let attempts = client.attempts
+        let parseError = ParseError(code: .otherCause, message: "Could not read message")
+        client.receivedError(parseError, from: task)
+
+        let nanoSeconds = UInt64(1 * 1_000_000_000)
+        try await Task.sleep(nanoseconds: nanoSeconds)
+        XCTAssertEqual(delegate.errorCount, 1)
+        XCTAssertEqual(delegate.error?.message, "Could not read message")
+        XCTAssertTrue(client.task === task)
+        XCTAssertEqual(client.attempts, attempts)
+        XCTAssertEqual(client.status, .connected)
+    }
+
+    func testReceiveErrorFromReplacedTaskDoesNotReconnect() async throws {
+        let client = try await quietClient()
+        let delegate = TestDelegate()
+        client.receiveDelegate = delegate
+        client.isDisconnectedByUser = false
+        await client.setStatus(.connected)
+        guard let task = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        let attempts = client.attempts
+        let staleTask = await URLSession.liveQuery.createTask(client.url,
+                                                              taskDelegate: client)
+        client.receivedError(URLError(.networkConnectionLost), from: staleTask)
+
+        let nanoSeconds = UInt64(1 * 1_000_000_000)
+        try await Task.sleep(nanoseconds: nanoSeconds)
+        XCTAssertEqual(delegate.errorCount, 1)
+        XCTAssertTrue(client.task === task)
+        XCTAssertEqual(task.state, .suspended)
+        XCTAssertEqual(client.attempts, attempts)
+        XCTAssertEqual(client.status, .connected)
+        await URLSession.liveQuery.removeTask(staleTask)
+    }
+
+    func clientTaskCount(_ client: ParseLiveQuery) async -> Int {
+        let delegates = await URLSession.liveQuery.tasks.delegates
+        return delegates.values.filter { ($0 as AnyObject) === client }.count
+    }
+
+    func testReplaceTaskWithStaleExpectedTaskDoesNothing() async throws {
+        let client = try await quietClient()
+        guard let task = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        let taskCount = await clientTaskCount(client)
+        let staleTask = await URLSession.liveQuery.createTask(client.url,
+                                                              taskDelegate: client)
+        await URLSession.liveQuery.removeTask(staleTask)
+
+        let isReplaced = await client.replaceTask(expected: staleTask)
+
+        XCTAssertFalse(isReplaced)
+        XCTAssertTrue(client.task === task)
+        XCTAssertEqual(task.state, .suspended)
+        let newTaskCount = await clientTaskCount(client)
+        XCTAssertEqual(newTaskCount, taskCount)
+    }
+
+    func testConcurrentReplaceTaskKeepsOneTask() async throws {
+        let client = try await quietClient()
+        guard let task = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        let taskCount = await clientTaskCount(client)
+        XCTAssertEqual(taskCount, 1)
+
+        // A receive error and `reconnect()` or `close()` replacing the same task at once.
+        async let first = client.replaceTask(expected: task)
+        async let second = client.replaceTask(expected: task)
+        async let third = client.replaceTask()
+        let results = await (first, second, third)
+
+        // At most one of the callers expecting the old task replaces it.
+        XCTAssertLessThanOrEqual([results.0, results.1].filter { $0 }.count, 1)
+        XCTAssertTrue(results.2)
+        XCTAssertFalse(client.task === task)
+        XCTAssertEqual(client.task.state, .suspended)
+        // Only the current task is still registered for this client.
+        let newTaskCount = await clientTaskCount(client)
+        XCTAssertEqual(newTaskCount, 1)
+        let delegates = await URLSession.liveQuery.tasks.delegates
+        XCTAssertNotNil(delegates[client.task])
+        XCTAssertNil(delegates[task])
     }
 
     func testPingSocketNotEstablished() async throws {
@@ -846,7 +1012,8 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
 
         let expectation1 = XCTestExpectation(description: "Send Ping")
         client.sendPing { error in
-            XCTAssertEqual(client.status, .connected)
+            // The socket fails because websockets are not intercepted, so the client
+            // may already be reconnecting and its status is not checked here.
             XCTAssertNotNil(error) // Should have error because testcases do not intercept websocket
             expectation1.fulfill()
         }

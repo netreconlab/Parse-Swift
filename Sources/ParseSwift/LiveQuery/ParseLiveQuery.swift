@@ -579,15 +579,32 @@ extension ParseLiveQuery {
     /// and are sent again the next time the client connects.
     public func close() async {
 		self.isDisconnectedByUser = true
-		// Prepare new task for future use. It becomes the current task before
-		// the old one is torn down, so a status change for the old task that
-		// finishes meanwhile sees that it was replaced.
+		await replaceTask()
+    }
+
+	/**
+	 Makes a fresh task that has not been resumed the current task, then drops the old one.
+
+	 The new task becomes current before the old one is torn down, so a status change for
+	 the old task that finishes meanwhile sees that it was replaced.
+	 - parameter expected: The task to replace. If it is given and is no longer the current
+	 task, because another caller replaced it first, nothing is changed.
+	 - returns: **true** if the task was replaced.
+	 */
+	@discardableResult
+	func replaceTask(expected: URLSessionWebSocketTask? = nil) async -> Bool {
+		// Register the new task before it becomes current, so a caller
+		// that replaces it in turn also unregisters it.
 		let newTask = await URLSession.liveQuery.createTask(
 			self.url,
 			taskDelegate: self
 		)
-		let oldTask = self.task
-		self.task = newTask
+		let (isSwapped, oldTask) = swapTask(newTask, expected: expected)
+		guard isSwapped else {
+			await URLSession.liveQuery.removeTask(newTask)
+			newTask.cancel()
+			return false
+		}
 		if let oldTask {
 			// Unregister the task before cancelling it so the failing
 			// receive of the cancelled task is not reported back to this client.
@@ -597,7 +614,25 @@ extension ParseLiveQuery {
 			await self.setStatus(.socketNotEstablished)
 		}
 		oldTask?.cancel(with: .goingAway, reason: nil)
-    }
+		return true
+	}
+
+	/// Makes `newTask` the current task in one step if the current task is `expected`,
+	/// or whatever it is when `expected` is `nil`, and returns the task it replaced.
+	private func swapTask(
+		_ newTask: URLSessionWebSocketTask,
+		expected: URLSessionWebSocketTask?
+	) -> (isSwapped: Bool, oldTask: URLSessionWebSocketTask?) {
+		taskLock.lock()
+		defer { taskLock.unlock() }
+		if let expected,
+		   _task !== expected {
+			return (false, nil)
+		}
+		let oldTask = _task
+		_task = newTask
+		return (true, oldTask)
+	}
 
     /// Manually disconnect all sessions and subscriptions from the `ParseLiveQuery` Server.
     public func closeAll() async {

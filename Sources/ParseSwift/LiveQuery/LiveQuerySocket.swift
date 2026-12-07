@@ -110,7 +110,7 @@ extension LiveQuerySocket {
 						code: .otherCause,
 						message: "Could not encode LiveQuery string as data"
 					)
-					delegates[task]?.receivedError(parseError)
+					delegates[task]?.receivedError(parseError, from: task)
 				}
 				await self.receive(task)
 			case .data(let data):
@@ -124,7 +124,7 @@ extension LiveQuerySocket {
 		} catch {
 			await self.tasks.removeReceivers([task])
 			let delegates = await self.tasks.getDelegates()
-			delegates[task]?.receivedError(error)
+			delegates[task]?.receivedError(error, from: task)
 		}
     }
 }

@@ -169,50 +169,26 @@ extension ParseLiveQuery: LiveQuerySocketDelegate {
         }
     }
 
-	func receivedError(_ error: Error) {
+	func receivedError(_ error: Error, from failedTask: URLSessionWebSocketTask) {
 		Task {
-			if await !isPosixError(error) {
-				if await !isURLError(error) {
-					self.receiveDelegate?.received(error)
-				}
+			self.receiveDelegate?.received(error)
+			// A ParseError means a message could not be read on a working socket.
+			// Any other error means the socket itself failed, whatever its domain
+			// or code, so reconnect unless the user closed the connection or
+			// the failed task has already been replaced.
+			guard !(error is ParseError),
+				  !self.isDisconnectedByUser,
+				  self.task === failedTask else {
+				return
 			}
-		}
-	}
-
-	func isPosixError(_ error: Error) async -> Bool {
-		guard let posixError = error as? POSIXError else {
-			self.receiveDelegate?.received(error)
-			return false
-		}
-		if posixError.code == .ENOTCONN {
-			await self.setStatus(.socketNotEstablished)
-			do {
-				try await open(isUserWantsToConnect: false)
-			} catch {
-				self.receiveDelegate?.received(error)
+			// Replace the failed task rather than waiting for it to report
+			// `.completed`, so the reconnect never resumes it. Do nothing if
+			// `close()` or `reconnect()` replaced it in the meantime.
+			guard await self.replaceTask(expected: failedTask) else {
+				return
 			}
-		} else {
-			self.receiveDelegate?.received(error)
+			try? await self.open(isUserWantsToConnect: false)
 		}
-		return true
-	}
-
-	func isURLError(_ error: Error) async -> Bool {
-		guard let urlError = error as? URLError else {
-			self.receiveDelegate?.received(error)
-			return false
-		}
-		if [-1001, -1005, -1011].contains(urlError.errorCode) {
-			await self.setStatus(.socketNotEstablished)
-			do {
-				try await open(isUserWantsToConnect: false)
-			} catch {
-				self.receiveDelegate?.received(error)
-			}
-		} else {
-			self.receiveDelegate?.received(error)
-		}
-		return true
 	}
 
 	func receivedUnsupported(
