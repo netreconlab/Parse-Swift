@@ -838,7 +838,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
 
         XCTAssertFalse(client.isDisconnectedByUser)
         XCTAssertEqual(client.attempts, 1)
-        // The task is resumed after a backoff of less than 3 seconds.
+        // A user's open makes its first attempt right away, with no backoff.
         var isResumed = false
         for _ in 0 ..< 400 {
             if closedTask.state != .suspended {
@@ -850,6 +850,9 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(isResumed)
         // The limit was not reached again, so the client was not closed again.
         XCTAssertFalse(client.isDisconnectedByUser)
+        // Stop the client before the configuration is restored, so it can't keep
+        // retrying in the background under the restored settings.
+        await client.close()
     }
 
     func testOpenWithOneMaxAttemptMakesOneAttempt() async throws {
@@ -880,8 +883,11 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         // The client was not closed before making its one attempt. With no server,
-        // that attempt fails and the client then closes without retrying.
+        // that attempt fails, and at the limit of one the client would not retry.
         XCTAssertTrue(isResumed)
+        // Stop the client before the configuration is restored, so it can't keep
+        // retrying in the background under the restored settings.
+        await client.close()
     }
 
     func testStatusFromReplacedTaskIsIgnored() async throws {

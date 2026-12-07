@@ -608,10 +608,11 @@ extension ParseLiveQuery {
      Drops the current connection, whatever its status, and connects again on a new socket.
 
      Use this when the connection may have died without the client noticing, for example
-     when a ping fails or the app returns to the foreground. Unlike calling `close()` and
-     then `open()`, it connects right away instead of after a backoff, and the count of
-     connection attempts starts over. Subscriptions are kept: every current and pending
-     subscription is sent again once the new socket connects.
+     when a ping fails or the app returns to the foreground. Unlike `open()`, which does
+     nothing while the client is connected or connecting, it works in any status. It
+     connects right away and the count of connection attempts starts over. Subscriptions
+     are kept: every current and pending subscription is sent again once the new socket
+     connects.
      */
     public func reconnect() async {
 		self.isDisconnectedByUser = false
