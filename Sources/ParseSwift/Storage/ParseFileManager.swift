@@ -174,7 +174,7 @@ extension ParseFileManager {
 
                 try self.createDirectoryIfNeeded(toPath.path)
                 let contents = try FileManager.default.contentsOfDirectory(atPath: fromPath.path)
-                if contents.count == 0 {
+                if contents.isEmpty {
                     completion(nil)
                     return
                 }
@@ -192,7 +192,7 @@ extension ParseFileManager {
 
     func removeDirectoryContents(_ path: URL) throws {
         let contents = try FileManager.default.contentsOfDirectory(atPath: path.path)
-        guard contents.count > 0 else {
+        guard !contents.isEmpty else {
             return
         }
         try contents.forEach {
