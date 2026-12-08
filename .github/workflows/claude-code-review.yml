@@ -103,7 +103,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
           # Keep the type list in step with CLAUDE.md and swift-reviewer.md.
-          CC_REGEX: '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([A-Za-z0-9._/ -]+\))?!?: [^[:space:]].*$'
+          CC_REGEX: '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^()]+\))?!?: [^[:space:]].*$'
           MAX_TITLE_LENGTH: "72"
         run: |
           valid_title() {
