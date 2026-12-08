@@ -27,8 +27,8 @@ TODO: The key decisions and the reason for each. For example:
 
 ```bash
 # TODO: replace scheme and destination
-xcodebuild -scheme MyApp -destination 'platform=iOS Simulator,name=iPhone 16' build
-xcodebuild -scheme MyApp -destination 'platform=iOS Simulator,name=iPhone 16' test
+xcodebuild -workspace Parse.xcworkspace -scheme ParseSwift -destination 'platform=iOS Simulator,name=iPhone 16' build
+xcodebuild -workspace Parse.xcworkspace -scheme ParseSwift -destination 'platform=iOS Simulator,name=iPhone 16' test
 ```
 
 - **Test framework:** TODO (Swift Testing / XCTest)
