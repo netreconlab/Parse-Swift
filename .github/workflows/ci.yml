@@ -219,7 +219,7 @@ jobs:
 
   cocoapods:
     needs: linux
-    runs-on: xcode-27
+    runs-on: xcode-26
     steps:
       - uses: actions/checkout@v7
       - name: Update Framework Version
@@ -228,5 +228,3 @@ jobs:
           BUILD_VERSION: '4.16.2'
       - name: CocoaPods
         run: pod lib lint --allow-warnings
-        env:
-          DEVELOPER_DIR: ${{ env.CI_XCODE_LATEST }}
