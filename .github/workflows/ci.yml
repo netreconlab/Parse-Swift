@@ -9,7 +9,7 @@ on:
 
 env:
   CI_XCODE_OLDEST: '/Applications/Xcode_16.3.app/Contents/Developer'
-  CI_XCODE_LATEST: '/Applications/Xcode_26.2.app/Contents/Developer'
+  CI_XCODE_LATEST: '/Applications/Xcode_27.2.app/Contents/Developer'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -18,21 +18,21 @@ concurrency:
 jobs:
   test:
     timeout-minutes: 25
-    runs-on: macos-26
+    runs-on: xcode-27
     strategy:
       matrix:
-        destination: ['platform=iOS\ Simulator,name=iPhone\ 17\ Pro\ Max', 'platform\=tvOS\ Simulator,name\=Apple\ TV', 'platform=watchOS\ Simulator,name=Apple\ Watch\ Series\ 11\ \(46mm\)', 'platform=macOS', 'platform=visionOS\ Simulator,OS=26.2,name=Apple\ Vision\ Pro']
+        destination: ['platform=iOS\ Simulator,name=iPhone\ 18\ Pro\ Max', 'platform\=tvOS\ Simulator,OS=27.0,name\=Apple\ TV\ 4K\ \(3rd\ generation\)', 'platform=watchOS\ Simulator,name=Apple\ Watch\ Series\ 12\ \(46mm\)', 'platform=macOS', 'platform=visionOS\ Simulator,OS=27.0,name=Apple\ Vision\ Pro']
         action: ['test', 'build']
         exclude:
-          - destination: 'platform=iOS\ Simulator,name=iPhone\ 17\ Pro\ Max'
+          - destination: 'platform=iOS\ Simulator,name=iPhone\ 18\ Pro\ Max'
             action: 'build'
-          - destination: 'platform\=tvOS\ Simulator,name\=Apple\ TV'
+          - destination: 'platform\=tvOS\ Simulator,OS=27.0,name\=Apple\ TV\ 4K\ \(3rd\ generation\)'
             action: 'build'
           - destination: 'platform=macOS'
             action: 'build'
-          - destination: 'platform=visionOS\ Simulator,OS=26.2,name=Apple\ Vision\ Pro'
+          - destination: 'platform=visionOS\ Simulator,OS=27.0,name=Apple\ Vision\ Pro'
             action: 'build'
-          - destination: 'platform=watchOS\ Simulator,name=Apple\ Watch\ Series\ 11\ \(46mm\)'
+          - destination: 'platform=watchOS\ Simulator,name=Apple\ Watch\ Series\ 12\ \(46mm\)'
             action: 'test'
     steps:
     - uses: actions/checkout@v7
@@ -70,7 +70,7 @@ jobs:
 
   spm-test:
     timeout-minutes: 25
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
     - uses: actions/checkout@v7
     - name: Create and set the default keychain
@@ -148,14 +148,26 @@ jobs:
       - uses: actions/checkout@v7
       - uses: vapor/swiftly-action@v0.2
         with:
-          toolchain: 6.2.3
+          toolchain: 6.4.2
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and Test
-        run: set -o pipefail && env NSUnbufferedIO=YES swift test --enable-test-discovery --enable-code-coverage
+        run: set -o pipefail && env NSUnbufferedIO=YES swift test --enable-code-coverage
       - name: Prepare codecov
         run: |
           cat .codecov.yml | curl --data-binary @- https://codecov.io/validate
-          llvm-cov export -format="lcov" .build/x86_64-unknown-linux-gnu/debug/ParseSwiftPackageTests.xctest -instr-profile .build/x86_64-unknown-linux-gnu/debug/codecov/default.profdata > info_linux.lcov
+          BIN_PATH=$(swift build --show-bin-path)
+          CODECOV_DIR=$(dirname "$(swift test --enable-code-coverage --show-codecov-path)")
+          echo "Products in $BIN_PATH:" && ls -la "$BIN_PATH"
+
+          ARGS=()
+          for f in "$BIN_PATH"/*Tests.so "$BIN_PATH"/*-test-runner "$BIN_PATH"/*.xctest; do
+            [ -e "$f" ] || continue
+            if [ ${#ARGS[@]} -eq 0 ]; then ARGS+=("$f"); else ARGS+=(-object "$f"); fi
+          done
+          if [ ${#ARGS[@]} -eq 0 ]; then echo "No test binary found in $BIN_PATH"; exit 1; fi
+
+          llvm-cov export -format="lcov" "${ARGS[@]}" \
+            -instr-profile "$CODECOV_DIR/default.profdata" > info_linux.lcov
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7
         with:
@@ -171,7 +183,7 @@ jobs:
       - name: Build
         uses: skiptools/swift-android-action@v2
         with:
-          swift-version: '6.2'
+          swift-version: '6.4.2'
           build-tests: true
           run-tests: false
 
@@ -182,8 +194,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: compnerd/gha-setup-swift@v0.5.1
         with:
-          branch: swift-6.2.3-release
-          tag: 6.2.3-RELEASE
+          branch: swift-6.4.2-release
+          tag: 6.4.2-RELEASE
       - name: Build and Test
         run: |
           swift test --enable-test-discovery --enable-code-coverage
@@ -197,7 +209,7 @@ jobs:
   docs:
     timeout-minutes: 10
     needs: linux
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
       - name: Generate Docs
@@ -216,5 +228,3 @@ jobs:
           BUILD_VERSION: '4.16.2'
       - name: CocoaPods
         run: pod lib lint --allow-warnings
-        env:
-          DEVELOPER_DIR: ${{ env.CI_XCODE_LATEST }}
