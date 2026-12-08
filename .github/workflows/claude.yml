@@ -38,8 +38,15 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           additional_permissions: |
             actions: read
+          # Review-only: Claude suggests changes inline and cannot edit,
+          # commit, or push.
           claude_args: |
+            --model sonnet
+            --effort high
             --append-system-prompt-file .github/claude/swift-reviewer.md
-            --allowedTools "mcp__github_inline_comment__create_inline_comment"
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*),Read,Grep,Glob"
             --disallowedTools "Bash(git push:*),Bash(git commit:*),Write,Edit"
+          # Lets a maintainer request a review of a fork PR with an @claude
+          # comment. See "Pull requests from forks" in the action's
+          # docs/security.md.
           allow_fork_prs: "true"
