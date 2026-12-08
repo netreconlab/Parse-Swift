@@ -1,20 +1,27 @@
-<!-- Title: Conventional Commits, e.g. feat(onboarding): add passkey sign-in -->
+### New Pull Request Checklist
+<!--
+    Please check the following boxes [x] before submitting your issue.
+    Click the "Preview" tab for better readability.
+    Thanks for contributing to Parse-Swift!
+-->
 
-## What and why
+- Disclose a [vulnerability](https://github.com/netreconlab/Parse-Swift/security/policy).
+- Link this PR to an [issue](https://github.com/netreconlab/Parse-Swift/issues?q=is%3Aissue).
 
+### Issue Description
+<!-- Add a brief description of the issue this PR solves. -->
 
-## How to test
+Closes: FILL_THIS_OUT
 
+### Approach
+<!-- Add a description of the approach in this PR. -->
 
-## Screenshots (UI changes)
+### TODOs before merging
+<!--
+    Add TODOs that need to be completed before merging this PR.
+    Delete TODOs that do not apply to this PR.
+-->
 
-
-Closes #
-
-## Checklist
-
-- [ ] Tests added or updated
-- [ ] Accessibility labels and Dynamic Type checked for new UI
-- [ ] New user-facing strings are localized
-- [ ] Persisted model changes include a migration
-- [ ] `CHANGELOG.md` entry added (user-facing changes)
+- [ ] Add tests
+- [ ] Add entry to changelog
+- [ ] Add changes to documentation (guides, repository pages, in-code descriptions)
