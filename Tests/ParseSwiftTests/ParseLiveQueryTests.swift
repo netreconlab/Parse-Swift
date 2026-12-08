@@ -882,6 +882,96 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         await client.close()
     }
 
+    func testRetryStopsAtAttemptLimit() async throws {
+        let maxAttempts = Parse.configuration.liveQueryMaxConnectionAttempts
+        let isDontCloseSocket = Parse.configuration.isTestingLiveQueryDontCloseSocket
+        Parse.configuration.liveQueryMaxConnectionAttempts = 1
+        Parse.configuration.isTestingLiveQueryDontCloseSocket = false
+        defer {
+            Parse.configuration.liveQueryMaxConnectionAttempts = maxAttempts
+            Parse.configuration.isTestingLiveQueryDontCloseSocket = isDontCloseSocket
+        }
+        let client = try await quietClient()
+        client.isDisconnectedByUser = false
+        guard let task = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+
+        // The automatic retry after a failed first attempt is over the limit of one.
+        let expectation1 = XCTestExpectation(description: "Retry")
+        client.open(isUserWantsToConnect: false) { error in
+            guard let parseError = error as? ParseError else {
+                XCTFail("Should have unwrapped as ParseError")
+                expectation1.fulfill()
+                return
+            }
+            XCTAssertTrue(parseError.message.contains("reached max attempts"))
+            expectation1.fulfill()
+        }
+        await fulfillment(of: [expectation1], timeout: 20.0)
+
+        // The client closes, and the task that replaces the old one is never resumed.
+        for _ in 0 ..< 100 where !client.isDisconnectedByUser {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(client.isDisconnectedByUser)
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertFalse(client.task === task)
+        XCTAssertEqual(client.task.state, .suspended)
+    }
+
+    func testOpenFromLimitErrorKeepsNewRun() async throws {
+        let maxAttempts = Parse.configuration.liveQueryMaxConnectionAttempts
+        let isDontCloseSocket = Parse.configuration.isTestingLiveQueryDontCloseSocket
+        Parse.configuration.liveQueryMaxConnectionAttempts = 20
+        Parse.configuration.isTestingLiveQueryDontCloseSocket = false
+        defer {
+            Parse.configuration.liveQueryMaxConnectionAttempts = maxAttempts
+            Parse.configuration.isTestingLiveQueryDontCloseSocket = isDontCloseSocket
+        }
+        let client = try await quietClient()
+        client.isDisconnectedByUser = false
+        // The delegate opens the client again as soon as it hears the limit was reached,
+        // before the close queued for the old run can run. It calls back into the client
+        // from the delegate, which must not deadlock.
+        let delegate = OpenOnErrorDelegate(client: client)
+        client.receiveDelegate = delegate
+
+        client.attempts = Parse.configuration.liveQueryMaxConnectionAttempts + 1
+
+        XCTAssertEqual(delegate.errorCount, 1)
+        XCTAssertEqual(client.attempts, 1)
+        // The close queued for the old run does not close the new one.
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertFalse(client.isDisconnectedByUser)
+        // Stop the client before the configuration is restored, so it can't keep
+        // retrying in the background under the restored settings.
+        await client.close()
+    }
+
+    final class OpenOnErrorDelegate: NSObject, ParseLiveQueryDelegate, @unchecked Sendable {
+        let client: ParseLiveQuery
+        private let lock = NSLock()
+        private var _errorCount = 0
+        var errorCount: Int {
+            lock.lock()
+            defer { lock.unlock() }
+            return _errorCount
+        }
+
+        init(client: ParseLiveQuery) {
+            self.client = client
+        }
+
+        func received(_ error: Error) {
+            lock.lock()
+            _errorCount += 1
+            lock.unlock()
+            client.open { _ in }
+        }
+    }
+
     func testStatusFromReplacedTaskIsIgnored() async throws {
         let client = try await quietClient()
         let delegate = TestDelegate()
@@ -1159,6 +1249,8 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertGreaterThanOrEqual(delegate.errorCount, 1)
         let delegates = await URLSession.liveQuery.tasks.delegates
         XCTAssertNil(delegates[originalTask])
+        // Stop the client so it does not keep reconnecting after the test.
+        await client.close()
     }
 
     func testReceiveErrorAfterCloseDoesNotReconnect() async throws {
@@ -1327,6 +1419,8 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(current[currentId], currentRecord)
         XCTAssertEqual(pending.count, 1)
         XCTAssertEqual(pending.first?.0, pendingId)
+        // Stop the client so it does not keep reconnecting after the test.
+        await client.close()
     }
 
     func testReconnectWhenConnecting() async throws {
@@ -1346,6 +1440,8 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertNotEqual(client.status, .connecting)
         let delegates = await URLSession.liveQuery.tasks.delegates
         XCTAssertNil(delegates[originalTask])
+        // Stop the client so it does not keep reconnecting after the test.
+        await client.close()
     }
 
     func testPingSocketNotEstablished() async throws {

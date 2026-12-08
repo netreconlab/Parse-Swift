@@ -168,6 +168,8 @@ public class ParseLiveQuery: NSObject, @unchecked Sendable { // swiftlint:disabl
 	private var _url: URL?
 	private var _clientId: String?
 	private var _attempts: Int = 1
+	/// Counts runs of connection attempts. A user's `open()` or `reconnect()` starts a new run.
+	private var _run: Int = 0
 	private weak var _authenticationDelegate: ParseLiveQueryDelegate?
 	private weak var _receiveDelegate: ParseLiveQueryDelegate?
 
@@ -229,26 +231,66 @@ public class ParseLiveQuery: NSObject, @unchecked Sendable { // swiftlint:disabl
 			return _attempts
 		}
         set {
-			otherLock.lock()
-			defer { otherLock.unlock() }
-            if newValue >= Parse.configuration.liveQueryMaxConnectionAttempts + 1 &&
-                !Parse.configuration.isTestingLiveQueryDontCloseSocket {
-                let error = ParseError(code: .otherCause,
-                                       message: """
+			updateAttempts { _ in newValue }
+        }
+    }
+
+	/// Updates the count of attempts. If it passes `liveQueryMaxConnectionAttempts`,
+	/// reports the error and closes the client, unless a new run has started by then.
+	/// The delegate is called after the lock is released, so it may call back into the client.
+	/// - returns: **true** if the limit is reached.
+	@discardableResult
+	private func updateAttempts(_ update: (Int) -> Int) -> Bool {
+		otherLock.lock()
+		_attempts = update(_attempts)
+		let isLimitReached = _attempts >= Parse.configuration.liveQueryMaxConnectionAttempts + 1 &&
+			!Parse.configuration.isTestingLiveQueryDontCloseSocket
+		let run = _run
+		otherLock.unlock()
+		guard isLimitReached else {
+			return false
+		}
+		let error = ParseError(code: .otherCause,
+							   message: """
 ParseLiveQuery Error: Reached max attempts of
 \(Parse.configuration.liveQueryMaxConnectionAttempts).
 Not attempting to open ParseLiveQuery socket anymore
 """)
+		self.receiveDelegate?.received(error)
+		Task {
+			await close(ifRun: run) // Quit trying to reconnect
+		}
+		return true
+	}
 
-				self.receiveDelegate?.received(error)
+	/// Starts a new run of attempts for a user's `open()` or `reconnect()`, so a close
+	/// queued by an earlier run that reached the limit does not close this one.
+	private func startNewRun() {
+		otherLock.lock()
+		defer { otherLock.unlock() }
+		_isDisconnectedByUser = false
+		_attempts = 1
+		_run += 1
+	}
 
-                Task {
-                    await close() // Quit trying to reconnect
-                }
-            }
-			_attempts = newValue
-        }
-    }
+	/// Marks the client as closed by the user if no new run has started since `run`.
+	private func markDisconnected(ifRun run: Int) -> Bool {
+		otherLock.lock()
+		defer { otherLock.unlock() }
+		guard _run == run else {
+			return false
+		}
+		_isDisconnectedByUser = true
+		return true
+	}
+
+	/// Closes the client for a run that reached the attempt limit, unless a new run has started.
+	func close(ifRun run: Int) async {
+		guard markDisconnected(ifRun: run) else {
+			return
+		}
+		await replaceTask()
+	}
 
     /**
      - parameter serverURL: The URL of the `ParseLiveQuery` Server to connect to.
@@ -536,10 +578,9 @@ extension ParseLiveQuery {
     public func open(isUserWantsToConnect: Bool = true,
                      completion: @escaping @Sendable (Error?) -> Void) {
         if isUserWantsToConnect {
-            self.isDisconnectedByUser = false
             // Start a fresh run of attempts so an earlier run that reached
             // `liveQueryMaxConnectionAttempts` does not close the client again.
-            self.attempts = 1
+            startNewRun()
         }
         if self.status == .connected ||
             self.isDisconnectedByUser {
@@ -578,8 +619,14 @@ extension ParseLiveQuery {
             }
         } else {
             // A user-started run counts its first attempt as 1, set above.
-            if !isUserWantsToConnect {
-                self.attempts += 1
+            if !isUserWantsToConnect,
+               updateAttempts({ $0 + 1 }) {
+                // The budget is spent and the client is closing, so do not retry.
+                let error = ParseError(code: .otherCause,
+                                       // swiftlint:disable:next line_length
+                                       message: "ParseLiveQuery Error: reached max attempts of \(Parse.configuration.liveQueryMaxConnectionAttempts)")
+                completion(error)
+                return
             }
             Task {
                 let nanoSeconds = UInt64(Utility.reconnectInterval(attempts) * 1_000_000_000)
@@ -615,8 +662,7 @@ extension ParseLiveQuery {
      connects.
      */
     public func reconnect() async {
-		self.isDisconnectedByUser = false
-		self.attempts = 1
+		startNewRun()
 		await replaceTask()
 		Task {
 			await self.resumeTaskIfNotClosed()
@@ -651,7 +697,6 @@ extension ParseLiveQuery {
 			// receive of the cancelled task is not reported back to this client.
 			await URLSession.liveQuery.removeTask(oldTask)
 		}
-		_ = setSocketStatus(.socketNotEstablished, ifCurrent: newTask)
 		oldTask?.cancel(with: .goingAway, reason: nil)
 		return true
 	}
@@ -679,7 +724,8 @@ extension ParseLiveQuery {
 	}
 
 	/// Makes `newTask` the current task in one step if the current task is `expected`,
-	/// or whatever it is when `expected` is `nil`, and returns the task it replaced.
+	/// or whatever it is when `expected` is `nil`, resets the socket status, and returns
+	/// the task it replaced.
 	private func swapTask(
 		_ newTask: URLSessionWebSocketTask,
 		expected: URLSessionWebSocketTask?
@@ -692,6 +738,10 @@ extension ParseLiveQuery {
 		}
 		let oldTask = _task
 		_task = newTask
+		// Reset the status while holding the lock, so it happens before the
+		// new task can report that it opened.
+		clientId = nil
+		self.status = .socketNotEstablished
 		return (true, oldTask)
 	}
 
