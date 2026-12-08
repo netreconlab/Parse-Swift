@@ -22,7 +22,7 @@ jobs:
           COCOAPODS_TRUNK_TOKEN: ${{ secrets.COCOAPODS_TRUNK_TOKEN }}
 
   docs:
-    runs-on: xcode-27
+    runs-on: macos-27
     steps:
       - uses: actions/checkout@v7
       - name: Get release version
