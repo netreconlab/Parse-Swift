@@ -23,10 +23,9 @@ extension ParseLiveQuery: LiveQuerySocketDelegate {
 
         case .open:
             // Ignore a task that was replaced, e.g. by `reconnect()` while it was opening.
-            guard self.task === task else {
+            guard self.setSocketStatus(.socketEstablished, ifCurrent: task) else {
                 return
             }
-            await self.setStatus(.socketEstablished)
             Task {
                 try? await self.open(isUserWantsToConnect: false)
             }
@@ -36,12 +35,19 @@ extension ParseLiveQuery: LiveQuerySocketDelegate {
             guard self.task === task else {
                 return
             }
-            await self.setStatus(.socketNotEstablished)
-            if !self.isDisconnectedByUser {
-                // Try to reconnect
-                Task {
-                    try? await self.open(isUserWantsToConnect: false)
-                }
+            if self.isDisconnectedByUser {
+                _ = self.setSocketStatus(.socketNotEstablished, ifCurrent: task)
+                return
+            }
+            // Replace the closed task, which also sets `.socketNotEstablished`. A failed
+            // receive on the same task does the same, so whichever runs first schedules
+            // the one retry and the other does nothing.
+            guard await self.replaceTask(expected: task) else {
+                return
+            }
+            // Try to reconnect
+            Task {
+                try? await self.open(isUserWantsToConnect: false)
             }
         }
     }

@@ -651,10 +651,30 @@ extension ParseLiveQuery {
 			// receive of the cancelled task is not reported back to this client.
 			await URLSession.liveQuery.removeTask(oldTask)
 		}
-		if self.task === newTask {
-			await self.setStatus(.socketNotEstablished)
-		}
+		_ = setSocketStatus(.socketNotEstablished, ifCurrent: newTask)
 		oldTask?.cancel(with: .goingAway, reason: nil)
+		return true
+	}
+
+	/// Sets the socket status for `task` only if it is still the current task. The task is
+	/// checked and the status written while holding the task lock, so `reconnect()` or
+	/// `replaceTask()` cannot swap in a new task in between.
+	/// - parameter status: Either `.socketEstablished` or `.socketNotEstablished`.
+	/// - returns: **true** if the status was set, **false** if `task` was replaced.
+	func setSocketStatus(
+		_ status: ConnectionStatus,
+		ifCurrent task: URLSessionWebSocketTask
+	) -> Bool {
+		assert(status == .socketEstablished || status == .socketNotEstablished)
+		taskLock.lock()
+		defer { taskLock.unlock() }
+		guard _task === task else {
+			return false
+		}
+		if status == .socketNotEstablished {
+			clientId = nil
+		}
+		self.status = status
 		return true
 	}
 
@@ -689,8 +709,8 @@ extension ParseLiveQuery {
 
 	/// Forgets every current and pending subscription without contacting the server.
 	func removeAllSubscriptions() async {
-		await subscriptions.removeAll()
-		await subscriptions.removeAllPending()
+		// One step, so a subscription promoted meanwhile is not left behind.
+		await subscriptions.removeAllCurrentAndPending()
 	}
 
     /**

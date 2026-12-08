@@ -96,6 +96,12 @@ extension Subscriptions {
         self.pending.removeAll()
     }
 
+    /// Forgets every current and pending subscription in one step.
+    func removeAllCurrentAndPending() {
+        current.removeAll()
+        pending.removeAll()
+    }
+
     /// Moves a pending subscription to the current ones in one step.
     /// - returns: The subscription and whether it is new, or `nil` if it is no longer pending.
     func promotePending(

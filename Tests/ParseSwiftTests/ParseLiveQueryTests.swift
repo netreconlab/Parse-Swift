@@ -909,6 +909,87 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(client.attempts, attempts)
     }
 
+    func testClosedReplacesTaskSoReceiveErrorDoesNotRetryAgain() async throws {
+        let client = try await quietClient()
+        client.isDisconnectedByUser = false
+        await client.setStatus(.connected)
+        guard let closedTask = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+
+        // The close claims the one retry for this task by replacing it, so a failed
+        // receive for the same task is ignored, as for any replaced task.
+        await client.status(.closed, from: closedTask, closeCode: .abnormalClosure, reason: nil)
+        XCTAssertFalse(client.task === closedTask)
+        XCTAssertEqual(client.status, .socketNotEstablished)
+        let delegates = await URLSession.liveQuery.tasks.delegates
+        XCTAssertNil(delegates[closedTask])
+        await client.close()
+    }
+
+    func testClosedAfterUserCloseDoesNotReplaceTask() async throws {
+        let client = try await quietClient()
+        guard let task = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        let attempts = client.attempts
+        await client.status(.closed, from: task, closeCode: .goingAway, reason: nil)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertTrue(client.task === task)
+        XCTAssertEqual(task.state, .suspended)
+        XCTAssertEqual(client.status, .socketNotEstablished)
+        XCTAssertEqual(client.attempts, attempts)
+    }
+
+    func testSetSocketStatusOnlyForCurrentTask() async throws {
+        let client = try await quietClient()
+        guard let staleTask = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        await client.replaceTask()
+        guard let task = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        client.isDisconnectedByUser = false
+        client.clientId = "yolo"
+        await client.setStatus(.connected)
+        XCTAssertEqual(client.status, .connected)
+
+        // A replaced task changes neither the status nor the clientId.
+        XCTAssertFalse(client.setSocketStatus(.socketNotEstablished, ifCurrent: staleTask))
+        XCTAssertFalse(client.setSocketStatus(.socketEstablished, ifCurrent: staleTask))
+        XCTAssertEqual(client.status, .connected)
+        XCTAssertEqual(client.clientId, "yolo")
+
+        XCTAssertTrue(client.setSocketStatus(.socketNotEstablished, ifCurrent: task))
+        XCTAssertEqual(client.status, .socketNotEstablished)
+        XCTAssertNil(client.clientId)
+        XCTAssertTrue(client.setSocketStatus(.socketEstablished, ifCurrent: task))
+        XCTAssertEqual(client.status, .socketEstablished)
+        await client.close()
+    }
+
+    func testRemoveAllCurrentAndPending() async throws {
+        let subscriptions = Subscriptions()
+        let currentId = RequestId(value: 1)
+        let pendingId = RequestId(value: 2)
+        await subscriptions.updateCurrent([currentId: try await subscriptionRecord(currentId)])
+        await subscriptions.updatePending([(pendingId, try await subscriptionRecord(pendingId))])
+
+        await subscriptions.removeAllCurrentAndPending()
+        let isEmpty = await subscriptions.isEmpty()
+        let isPendingEmpty = await subscriptions.isPendingEmpty()
+        XCTAssertTrue(isEmpty)
+        XCTAssertTrue(isPendingEmpty)
+        // Nothing is left to promote afterward.
+        let promoted = await subscriptions.promotePending(pendingId)
+        XCTAssertNil(promoted)
+    }
+
     func testResumeCompletedTaskReplacesIt() async throws {
         let client = try await quietClient()
         guard let oldTask = client.task else {
