@@ -519,20 +519,15 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
     }
 
     func testConnectedState() async throws {
-        guard let client = ParseLiveQuery.defaultClient,
-              let task = client.task else {
-            XCTFail("Should be able to get client and task")
-            return
-        }
+        // A quiet client: the default client's socket fails in tests and now reconnects,
+        // which can reset its status and clientId in the middle of these checks.
+        let client = try await quietClient()
+        // A client only connects after it has been opened.
+        client.isDisconnectedByUser = false
         await client.setStatus(.connected)
         client.attempts = 5
         client.clientId = "yolo"
         client.isDisconnectedByUser = false
-        // Only continue test if this is not nil, otherwise skip
-        guard let receivingTask = await URLSession.liveQuery.tasks.receivers[task] else {
-            throw XCTSkip("Skip this test when the receiving task is nil")
-        }
-        XCTAssertEqual(receivingTask, true)
         XCTAssertEqual(client.status, .connected)
         XCTAssertEqual(client.clientId, "yolo")
         XCTAssertEqual(client.attempts, 5)
@@ -549,18 +544,13 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
     }
 
     func testDisconnectedState() async throws {
-        guard let client = ParseLiveQuery.defaultClient,
-              let task = client.task else {
-            XCTFail("Should be able to get client and task")
-            return
-        }
+        // A quiet client: the default client's socket fails in tests and now reconnects,
+        // which can reset its status and clientId in the middle of these checks.
+        let client = try await quietClient()
+        // A client only connects after it has been opened.
+        client.isDisconnectedByUser = false
         await client.setStatus(.connected)
         client.clientId = "yolo"
-        // Only continue test if this is not nil, otherwise skip
-        guard let receivingTask = await URLSession.liveQuery.tasks.receivers[task] else {
-            throw XCTSkip("Skip this test when the receiving task is nil")
-        }
-        XCTAssertEqual(receivingTask, true)
         XCTAssertEqual(client.status, .connected)
         XCTAssertEqual(client.clientId, "yolo")
         await client.setStatus(.disconnected)
@@ -568,10 +558,11 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
     }
 
     func testSocketDisconnectedState() async throws {
-        guard let client = ParseLiveQuery.defaultClient else {
-            XCTFail("Should be able to get client")
-            return
-        }
+        // A quiet client: the default client's socket fails in tests and now reconnects,
+        // which can reset its status and clientId in the middle of these checks.
+        let client = try await quietClient()
+        // A client only connects after it has been opened.
+        client.isDisconnectedByUser = false
         await client.setStatus(.connected)
         client.clientId = "yolo"
 
@@ -582,10 +573,11 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
     }
 
     func testUserClosedConnectionState() async throws {
-        guard let client = ParseLiveQuery.defaultClient else {
-            XCTFail("Should be able to get client")
-            return
-        }
+        // A quiet client: the default client's socket fails in tests and now reconnects,
+        // which can reset its status and clientId in the middle of these checks.
+        let client = try await quietClient()
+        // A client only connects after it has been opened.
+        client.isDisconnectedByUser = false
         await client.setStatus(.connected)
         client.clientId = "yolo"
         client.isDisconnectedByUser = false
