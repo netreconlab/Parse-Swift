@@ -151,14 +151,22 @@ jobs:
           toolchain: 6.4.2
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and Test
-        run: set -o pipefail && env NSUnbufferedIO=YES swift test --build-system native --enable-test-discovery --enable-code-coverage
+        run: set -o pipefail && env NSUnbufferedIO=YES swift test --enable-code-coverage
       - name: Prepare codecov
         run: |
           cat .codecov.yml | curl --data-binary @- https://codecov.io/validate
-          CODECOV_DIR=$(dirname "$(swift test --build-system native --enable-test-discovery --enable-code-coverage --show-codecov-path)")
           BIN_PATH=$(swift build --show-bin-path)
-          llvm-cov export -format="lcov" \
-            "$BIN_PATH/ParseSwiftPackageTests.xctest" \
+          CODECOV_DIR=$(dirname "$(swift test --enable-code-coverage --show-codecov-path)")
+          echo "Products in $BIN_PATH:" && ls -la "$BIN_PATH"
+
+          ARGS=()
+          for f in "$BIN_PATH"/*Tests.so "$BIN_PATH"/*-test-runner "$BIN_PATH"/*.xctest; do
+            [ -e "$f" ] || continue
+            if [ ${#ARGS[@]} -eq 0 ]; then ARGS+=("$f"); else ARGS+=(-object "$f"); fi
+          done
+          if [ ${#ARGS[@]} -eq 0 ]; then echo "No test binary found in $BIN_PATH"; exit 1; fi
+
+          llvm-cov export -format="lcov" "${ARGS[@]}" \
             -instr-profile "$CODECOV_DIR/default.profdata" > info_linux.lcov
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7
