@@ -109,7 +109,7 @@ extension LiveQuerySocket {
 			switch result {
 			case .string(let message):
 				if let data = message.data(using: .utf8) {
-					await delegates[task]?.received(data)
+					await delegates[task]?.received(data, from: task)
 				} else {
 					let parseError = ParseError(
 						code: .otherCause,

@@ -22,7 +22,7 @@ protocol LiveQuerySocketDelegate: NSObjectProtocol, Sendable {
     func receivedUnsupported(_ data: Data?, socketMessage: URLSessionWebSocketTask.Message?)
     func received(challenge: URLAuthenticationChallenge,
                   completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void)
-    func received(_ data: Data) async
+    func received(_ data: Data, from task: URLSessionWebSocketTask) async
     #if !os(watchOS)
     func received(_ metrics: URLSessionTaskTransactionMetrics)
     #endif

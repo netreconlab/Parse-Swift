@@ -273,6 +273,43 @@ Not attempting to open ParseLiveQuery socket anymore
 		_run += 1
 	}
 
+	/// Marks the client as closed by the user if `task` is still the current task.
+	private func markDisconnected(ifCurrent task: URLSessionWebSocketTask) -> Bool {
+		taskLock.lock()
+		defer { taskLock.unlock() }
+		guard _task === task else {
+			return false
+		}
+		isDisconnectedByUser = true
+		return true
+	}
+
+	/// Closes the client if `task` is still the current task, for a server reply that
+	/// asks the client to stop. A reply from a task that a user's `reconnect()` has
+	/// replaced does not close the new connection.
+	func close(ifCurrent task: URLSessionWebSocketTask) async {
+		guard markDisconnected(ifCurrent: task) else {
+			return
+		}
+		// If a new run replaces the task meanwhile, it also clears the flag, and this
+		// replacement is skipped because the task is no longer the expected one.
+		await replaceTask(expected: task)
+	}
+
+	/// The current run of attempts.
+	var run: Int {
+		otherLock.lock()
+		defer { otherLock.unlock() }
+		return _run
+	}
+
+	/// Whether no new run of attempts has started since `run`.
+	private func isCurrentRun(_ run: Int) -> Bool {
+		otherLock.lock()
+		defer { otherLock.unlock() }
+		return _run == run
+	}
+
 	/// Marks the client as closed by the user if no new run has started since `run`.
 	private func markDisconnected(ifRun run: Int) -> Bool {
 		otherLock.lock()
@@ -289,7 +326,9 @@ Not attempting to open ParseLiveQuery socket anymore
 		guard markDisconnected(ifRun: run) else {
 			return
 		}
-		await replaceTask()
+		// A user's `open()` or `reconnect()` can start a new run while the new task is
+		// created, so the run is checked again in the step that swaps the task.
+		await replaceTask(ifRun: run)
 	}
 
     /**
@@ -405,32 +444,57 @@ Not attempting to open ParseLiveQuery socket anymore
                 self.status = .socketNotEstablished
             }
         case .connected:
-            if status >= self.status,
-               let task = self.task {
-                // Resubscribe to all subscriptions by moving them in front of pending.
-                // This is done in one step so subscriptions removed meanwhile
-                // (e.g. by `closeAll()`) are not put back.
-                let tempPendingSubscriptions = await self.subscriptions.moveCurrentToPending()
+            await setConnected()
+        }
+    }
 
-                // The connection may have been closed or replaced meanwhile.
-                guard self.task === task,
-                      !self.isDisconnectedByUser else {
-                    return
-                }
-                attempts = 1
+    /// Marks the client connected on `task`, or on the current task when it is `nil`,
+    /// and sends every subscription again. Nothing changes if `task` is not the current
+    /// task, for example a reply from a task that `reconnect()` has just replaced.
+    /// - parameter clientId: The client id the server sent with its connected reply.
+    func setConnected(clientId newClientId: String? = nil,
+                      from originTask: URLSessionWebSocketTask? = nil) async {
+        guard let task = originTask ?? self.task,
+              self.task === task,
+              !self.isDisconnectedByUser else {
+            return
+        }
+        // Resubscribe to all subscriptions by moving them in front of pending.
+        // This is done in one step so subscriptions removed meanwhile
+        // (e.g. by `closeAll()`) are not put back.
+        let tempPendingSubscriptions = await self.subscriptions.moveCurrentToPending()
 
-                // Send all pending messages in order
-                for tempPendingSubscription in tempPendingSubscriptions {
-                    let messageToSend = tempPendingSubscription
-                    Task {
-                        try? await URLSession.liveQuery.send(messageToSend.1.messageData, task: task)
-                    }
-                }
-                self.status = status
-            } else {
-                self.status = .socketNotEstablished
+        // The connection may have been closed or replaced meanwhile. If so, the
+        // subscriptions stay pending and are sent when the next task connects.
+        guard commitConnected(clientId: newClientId, ifCurrent: task) else {
+            return
+        }
+        attempts = 1
+
+        // Send all pending messages in order
+        for tempPendingSubscription in tempPendingSubscriptions {
+            let messageToSend = tempPendingSubscription
+            Task {
+                try? await URLSession.liveQuery.send(messageToSend.1.messageData, task: task)
             }
         }
+    }
+
+    /// Sets the client id and the connected status only if `task` is still the current task
+    /// and the user has not closed the connection, while holding the task lock.
+    private func commitConnected(clientId newClientId: String?,
+                                 ifCurrent task: URLSessionWebSocketTask) -> Bool {
+        taskLock.lock()
+        defer { taskLock.unlock() }
+        guard _task === task,
+              !isDisconnectedByUser else {
+            return false
+        }
+        if let newClientId {
+            clientId = newClientId
+        }
+        self.status = .connected
+        return true
     }
 }
 
@@ -618,26 +682,33 @@ extension ParseLiveQuery {
                 return
             }
         } else {
-            // A user-started run counts its first attempt as 1, set above.
-            if !isUserWantsToConnect,
-               updateAttempts({ $0 + 1 }) {
-                // The budget is spent and the client is closing, so do not retry.
-                let error = ParseError(code: .otherCause,
-                                       // swiftlint:disable:next line_length
-                                       message: "ParseLiveQuery Error: reached max attempts of \(Parse.configuration.liveQueryMaxConnectionAttempts)")
-                completion(error)
-                return
-            }
-            Task {
-                let nanoSeconds = UInt64(Utility.reconnectInterval(attempts) * 1_000_000_000)
-                try await Task.sleep(nanoseconds: nanoSeconds)
+            resumeAfterBackoff(isUserWantsToConnect: isUserWantsToConnect,
+                               completion: completion)
+        }
+    }
 
-				await self.resumeTaskIfNotClosed()
-                let error = ParseError(code: .otherCause,
-                                       // swiftlint:disable:next line_length
-                                       message: "ParseLiveQuery Error: attempted to open socket \(self.attempts) time(s)")
-                completion(error)
-            }
+    /// Resumes the current task after the backoff for the next attempt. An automatic
+    /// retry past `liveQueryMaxConnectionAttempts` is not made.
+    private func resumeAfterBackoff(isUserWantsToConnect: Bool,
+                                    completion: @escaping @Sendable (Error?) -> Void) {
+        // A user-started run counts its first attempt as 1, set in `open()`.
+        if !isUserWantsToConnect,
+           updateAttempts({ $0 + 1 }) {
+            // The budget is spent and the client is closing, so do not retry.
+            let error = ParseError(code: .otherCause,
+                                   // swiftlint:disable:next line_length
+                                   message: "ParseLiveQuery Error: reached max attempts of \(Parse.configuration.liveQueryMaxConnectionAttempts)")
+            completion(error)
+            return
+        }
+        Task {
+            let nanoSeconds = UInt64(Utility.reconnectInterval(attempts) * 1_000_000_000)
+            try await Task.sleep(nanoseconds: nanoSeconds)
+
+            await self.resumeTaskIfNotClosed()
+            let error = ParseError(code: .otherCause,
+                                   message: "ParseLiveQuery Error: attempted to open socket \(self.attempts) time(s)")
+            completion(error)
         }
     }
 
@@ -676,17 +747,18 @@ extension ParseLiveQuery {
 	 the old task that finishes meanwhile sees that it was replaced.
 	 - parameter expected: The task to replace. If it is given and is no longer the current
 	 task, because another caller replaced it first, nothing is changed.
+	 - parameter run: If it is given and a new run of attempts has started since, nothing is changed.
 	 - returns: **true** if the task was replaced.
 	 */
 	@discardableResult
-	func replaceTask(expected: URLSessionWebSocketTask? = nil) async -> Bool {
+	func replaceTask(expected: URLSessionWebSocketTask? = nil, ifRun run: Int? = nil) async -> Bool {
 		// Register the new task before it becomes current, so a caller
 		// that replaces it in turn also unregisters it.
 		let newTask = await URLSession.liveQuery.createTask(
 			self.url,
 			taskDelegate: self
 		)
-		let (isSwapped, oldTask) = swapTask(newTask, expected: expected)
+		let (isSwapped, oldTask) = swapTask(newTask, expected: expected, run: run)
 		guard isSwapped else {
 			await URLSession.liveQuery.removeTask(newTask)
 			newTask.cancel()
@@ -725,15 +797,20 @@ extension ParseLiveQuery {
 
 	/// Makes `newTask` the current task in one step if the current task is `expected`,
 	/// or whatever it is when `expected` is `nil`, resets the socket status, and returns
-	/// the task it replaced.
+	/// the task it replaced. If `run` is given and a new run has started since, nothing is changed.
 	private func swapTask(
 		_ newTask: URLSessionWebSocketTask,
-		expected: URLSessionWebSocketTask?
+		expected: URLSessionWebSocketTask?,
+		run: Int?
 	) -> (isSwapped: Bool, oldTask: URLSessionWebSocketTask?) {
 		taskLock.lock()
 		defer { taskLock.unlock() }
 		if let expected,
 		   _task !== expected {
+			return (false, nil)
+		}
+		if let run,
+		   !isCurrentRun(run) {
 			return (false, nil)
 		}
 		let oldTask = _task

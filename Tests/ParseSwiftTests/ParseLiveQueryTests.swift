@@ -1123,7 +1123,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                   requestId: requestId.value,
                                                   clientId: "yolo",
                                                   installationId: installationId)
-        await client.received(try ParseCoding.jsonEncoder().encode(response))
+        await client.received(try ParseCoding.jsonEncoder().encode(response), from: client.task)
 
         let current = await client.subscriptions.getCurrent()
         let isPendingEmpty = await client.subscriptions.isPendingEmpty()
@@ -1346,6 +1346,92 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(newTaskCount, taskCount)
     }
 
+    func testReplaceTaskForOldRunDoesNothing() async throws {
+        let client = try await quietClient()
+        guard let task = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        let taskCount = await clientTaskCount(client)
+        let oldRun = client.run
+        // A user's open starts a new run while a close queued by the old run is
+        // still creating its task. The client looks busy connecting, so this open
+        // starts the run without resuming a real socket that could replace the task.
+        await client.setStatus(.connecting)
+        client.open { _ in }
+        XCTAssertNotEqual(client.run, oldRun)
+
+        let isReplaced = await client.replaceTask(ifRun: oldRun)
+
+        XCTAssertFalse(isReplaced)
+        XCTAssertTrue(client.task === task)
+        let newTaskCount = await clientTaskCount(client)
+        XCTAssertEqual(newTaskCount, taskCount)
+
+        // A close queued by the old run that has not started also leaves the new run open.
+        await client.close(ifRun: oldRun)
+        XCTAssertFalse(client.isDisconnectedByUser)
+        XCTAssertTrue(client.task === task)
+        await client.close()
+    }
+
+    func testConnectedReplyFromReplacedTaskIsIgnored() async throws {
+        let client = try await quietClient()
+        client.isDisconnectedByUser = false
+        guard let staleTask = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        let record = try await subscriptionRecord(RequestId(value: 1))
+        await client.subscriptions.updateCurrent([RequestId(value: 1): record])
+        await client.replaceTask()
+        let response = ConnectionResponse(op: .connected,
+                                          clientId: "yolo",
+                                          installationId: nil)
+        let encoded = try ParseCoding.jsonEncoder().encode(response)
+
+        // A connected reply that the replaced task received during its handshake.
+        await client.received(encoded, from: staleTask)
+
+        XCTAssertEqual(client.status, .socketNotEstablished)
+        XCTAssertNil(client.clientId)
+        let current = await client.subscriptions.getCurrent()
+        XCTAssertNotNil(current[RequestId(value: 1)])
+
+        // The same reply from the current task connects the client.
+        await client.received(encoded, from: client.task)
+        XCTAssertEqual(client.status, .connected)
+        XCTAssertEqual(client.clientId, "yolo")
+        await client.close()
+    }
+
+    func testStopReplyFromReplacedTaskDoesNotClose() async throws {
+        let client = try await quietClient()
+        client.isDisconnectedByUser = false
+        guard let staleTask = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        await client.replaceTask()
+        guard let task = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        let response = ErrorResponse(op: .error, code: 1, message: "message", reconnect: false)
+        let encoded = try ParseCoding.jsonEncoder().encode(response)
+
+        // A reply asking the client to stop, received by the replaced task.
+        await client.received(encoded, from: staleTask)
+
+        XCTAssertFalse(client.isDisconnectedByUser)
+        XCTAssertTrue(client.task === task)
+
+        // The same reply from the current task closes the client.
+        await client.received(encoded, from: task)
+        XCTAssertTrue(client.isDisconnectedByUser)
+        XCTAssertFalse(client.task === task)
+    }
+
     func testConcurrentReplaceTaskKeepsOneTask() async throws {
         let client = try await quietClient()
         guard let task = client.task else {
@@ -1540,7 +1626,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                           clientId: "yolo",
                                           installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
         await URLSession.liveQuery.tasks.updateReceivers([client.task: true])
         // Only continue test if this is not nil, otherwise skip
         guard let receivingTask = await URLSession.liveQuery.tasks.receivers[client.task],
@@ -1574,7 +1660,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                            clientId: "yolo",
                                                            installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
         isSubscribed = try await client.isSubscribed(query)
         isPendingSubscription = try await client.isPendingSubscription(query)
         subscriptions = await client.subscriptions.current
@@ -1618,7 +1704,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
             XCTFail("Should have encoded second response")
             return
         }
-        await client.received(encoded2)
+        await client.received(encoded2, from: client.task)
         subscriptions = await client.subscriptions.current
         XCTAssertEqual(subscriptions.count, 0)
         pending = await client.subscriptions.pending
@@ -1694,7 +1780,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                     }
                     return
                 }
-                await client.received(encoded2)
+                await client.received(encoded2, from: client.task)
                 current = await client.subscriptions.current
                 pending = await client.subscriptions.pending
                 XCTAssertEqual(current.count, 0)
@@ -1716,7 +1802,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                            clientId: "yolo",
                                                            installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
         isSubscribed = try await client.isSubscribed(query)
         isPendingSubscription = try await client.isPendingSubscription(query)
         current = await client.subscriptions.current
@@ -1794,7 +1880,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                     }
                     return
                 }
-                await client.received(encoded2)
+                await client.received(encoded2, from: client.task)
                 current = await client.subscriptions.current
                 pending = await client.subscriptions.pending
                 XCTAssertEqual(current.count, 0)
@@ -1816,7 +1902,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                            clientId: "yolo",
                                                            installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
         isSubscribed = try await client.isSubscribed(query)
         isPendingSubscription = try await client.isPendingSubscription(query)
         current = await client.subscriptions.current
@@ -1899,7 +1985,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                     }
                     return
                 }
-                await client.received(encoded2)
+                await client.received(encoded2, from: client.task)
                 current = await client.subscriptions.current
                 pending = await client.subscriptions.pending
                 XCTAssertEqual(current.count, 0)
@@ -1921,7 +2007,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                   clientId: "yolo",
                                                   installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
         isSubscribed = try await client.isSubscribed(query)
         isPendingSubscription = try await client.isPendingSubscription(query)
         current = await client.subscriptions.current
@@ -2010,7 +2096,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                     }
                     return
                 }
-                await client.received(encoded2)
+                await client.received(encoded2, from: client.task)
             }
         }
 
@@ -2028,7 +2114,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                   clientId: "yolo",
                                                   installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
         isSubscribed = try await client.isSubscribed(query)
         isPendingSubscription = try await client.isPendingSubscription(query)
         current = await client.subscriptions.current
@@ -2093,7 +2179,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                     }
                     return
                 }
-                await client.received(encoded2)
+                await client.received(encoded2, from: client.task)
                 let nanoSeconds = UInt64(1 * 1_000_000_000)
                 try await Task.sleep(nanoseconds: nanoSeconds)
                 guard let receivedError = delegate.error else {
@@ -2162,7 +2248,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                     }
                     return
                 }
-                await client.received(encoded2)
+                await client.received(encoded2, from: client.task)
                 let nanoSeconds = UInt64(1 * 1_000_000_000)
                 try await Task.sleep(nanoseconds: nanoSeconds)
                 guard let receivedError = delegate.error else {
@@ -2232,7 +2318,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                     }
                     return
                 }
-                await client.received(encoded2)
+                await client.received(encoded2, from: client.task)
                 let nanoSeconds = UInt64(1 * 1_000_000_000)
                 try await Task.sleep(nanoseconds: nanoSeconds)
                 guard let receivedError = delegate.error else {
@@ -2263,7 +2349,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                   clientId: "yolo",
                                                   installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
         isSubscribed = try await client.isSubscribed(query)
         isPendingSubscription = try await client.isPendingSubscription(query)
         current = await client.subscriptions.current
@@ -2304,7 +2390,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertNotEqual(client.url, url)
         let response = RedirectResponse(op: .redirect, url: url)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
         XCTAssertEqual(client.url, url)
     }
 
@@ -2324,7 +2410,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertNotEqual(client.url, url)
         let response = ErrorResponse(op: .error, code: 1, message: "message", reconnect: true)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
 
         let nanoSeconds = UInt64(1 * 1_000_000_000)
         try await Task.sleep(nanoseconds: nanoSeconds)
@@ -2350,7 +2436,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertNotEqual(client.url, url)
         let response = ErrorResponse(op: .error, code: 1, message: "message", reconnect: false)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
 
         let nanoSeconds = UInt64(1 * 1_000_000_000)
         try await Task.sleep(nanoseconds: nanoSeconds)
@@ -2383,7 +2469,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                   clientId: "yolo",
                                                   installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
 
         let response2 = EventResponse(op: .enter,
                                       requestId: 1,
@@ -2391,7 +2477,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                       clientId: "yolo",
                                       installationId: installationId)
         let encoded2 = try ParseCoding.jsonEncoder().encode(response2)
-        await client.received(encoded2)
+        await client.received(encoded2, from: client.task)
 
         let nanoSeconds = UInt64(1 * 1_000_000_000)
         try await Task.sleep(nanoseconds: nanoSeconds)
@@ -2454,7 +2540,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                   clientId: "yolo",
                                                   installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
 
         let response2 = EventResponse(op: .leave,
                                       requestId: 1,
@@ -2462,7 +2548,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                       clientId: "yolo",
                                       installationId: installationId)
         let encoded2 = try ParseCoding.jsonEncoder().encode(response2)
-        await client.received(encoded2)
+        await client.received(encoded2, from: client.task)
         await fulfillment(of: [expectation1], timeout: 20.0)
     }
 
@@ -2506,7 +2592,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                   clientId: "yolo",
                                                   installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
 
         let response2 = EventResponse(op: .create,
                                       requestId: 1,
@@ -2514,7 +2600,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                       clientId: "yolo",
                                       installationId: installationId)
         let encoded2 = try ParseCoding.jsonEncoder().encode(response2)
-        await client.received(encoded2)
+        await client.received(encoded2, from: client.task)
         await fulfillment(of: [expectation1], timeout: 20.0)
     }
 
@@ -2558,7 +2644,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                   clientId: "yolo",
                                                   installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
 
         let response2 = EventResponse(op: .update,
                                       requestId: 1,
@@ -2566,7 +2652,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                       clientId: "yolo",
                                       installationId: installationId)
         let encoded2 = try ParseCoding.jsonEncoder().encode(response2)
-        await client.received(encoded2)
+        await client.received(encoded2, from: client.task)
         await fulfillment(of: [expectation1], timeout: 20.0)
     }
 
@@ -2609,7 +2695,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                   clientId: "yolo",
                                                   installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
 
         let response2 = EventResponse(op: .delete,
                                       requestId: 1,
@@ -2617,7 +2703,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                       clientId: "yolo",
                                       installationId: installationId)
         let encoded2 = try ParseCoding.jsonEncoder().encode(response2)
-        await client.received(encoded2)
+        await client.received(encoded2, from: client.task)
         await fulfillment(of: [expectation1], timeout: 20.0)
     }
 
@@ -2650,7 +2736,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                   clientId: "yolo",
                                                   installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
         isSubscribed = try await client.isSubscribed(query)
         isPendingSubscription = try await client.isPendingSubscription(query)
         current = await client.subscriptions.current
@@ -2697,7 +2783,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
             XCTFail("Should encode")
             return
         }
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
 
         // Update
         try await Task.sleep(nanoseconds: nanoSeconds)
@@ -2741,7 +2827,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                   clientId: "yolo",
                                                   installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
         isSubscribed = try await client.isSubscribed(query)
         isPendingSubscription = try await client.isPendingSubscription(query)
         current = await client.subscriptions.current
@@ -2791,7 +2877,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
             XCTFail("Should have encoded")
             return
         }
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
 
         try await Task.sleep(nanoseconds: nanoSeconds)
 
@@ -2841,7 +2927,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                   clientId: "yolo",
                                                   installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
 
         let response2 = EventResponse(op: .enter,
                                       requestId: 1,
@@ -2849,7 +2935,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                       clientId: "yolo",
                                       installationId: installationId)
         let encoded2 = try ParseCoding.jsonEncoder().encode(response2)
-        await client.received(encoded2)
+        await client.received(encoded2, from: client.task)
         await fulfillment(of: [expectation1], timeout: 20.0)
     }
 
@@ -2885,7 +2971,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                   clientId: "yolo",
                                                   installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
 
         let response2 = EventResponse(op: .leave,
                                       requestId: 1,
@@ -2893,7 +2979,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                       clientId: "yolo",
                                       installationId: installationId)
         let encoded2 = try ParseCoding.jsonEncoder().encode(response2)
-        await client.received(encoded2)
+        await client.received(encoded2, from: client.task)
         await fulfillment(of: [expectation1], timeout: 20.0)
     }
 
@@ -2929,7 +3015,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                   clientId: "yolo",
                                                   installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
 
         let response2 = EventResponse(op: .create,
                                       requestId: 1,
@@ -2937,7 +3023,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                       clientId: "yolo",
                                       installationId: installationId)
         let encoded2 = try ParseCoding.jsonEncoder().encode(response2)
-        await client.received(encoded2)
+        await client.received(encoded2, from: client.task)
         await fulfillment(of: [expectation1], timeout: 20.0)
     }
 
@@ -2973,7 +3059,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                   clientId: "yolo",
                                                   installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
 
         let response2 = EventResponse(op: .update,
                                       requestId: 1,
@@ -2981,7 +3067,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                       clientId: "yolo",
                                       installationId: installationId)
         let encoded2 = try ParseCoding.jsonEncoder().encode(response2)
-        await client.received(encoded2)
+        await client.received(encoded2, from: client.task)
         await fulfillment(of: [expectation1], timeout: 20.0)
     }
 
@@ -3017,7 +3103,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                   clientId: "yolo",
                                                   installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
 
         let response2 = EventResponse(op: .delete,
                                       requestId: 1,
@@ -3025,7 +3111,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                       clientId: "yolo",
                                       installationId: installationId)
         let encoded2 = try ParseCoding.jsonEncoder().encode(response2)
-        await client.received(encoded2)
+        await client.received(encoded2, from: client.task)
         await fulfillment(of: [expectation1], timeout: 20.0)
     }
 
@@ -3076,7 +3162,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                   clientId: "yolo",
                                                   installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
         isSubscribed = try await client.isSubscribed(query)
         isPendingSubscription = try await client.isPendingSubscription(query)
         current = await client.subscriptions.current
@@ -3156,7 +3242,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                     }
                     return
                 }
-                await client.received(encoded)
+                await client.received(encoded, from: client.task)
             }
         }
 
@@ -3174,7 +3260,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                                   clientId: "yolo",
                                                   installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
-        await client.received(encoded)
+        await client.received(encoded, from: client.task)
         isSubscribed = try await client.isSubscribed(query)
         isPendingSubscription = try await client.isPendingSubscription(query)
         current = await client.subscriptions.current

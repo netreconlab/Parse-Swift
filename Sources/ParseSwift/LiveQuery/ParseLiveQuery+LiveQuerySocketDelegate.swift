@@ -53,7 +53,7 @@ extension ParseLiveQuery: LiveQuerySocketDelegate {
     }
 
     // swiftlint:disable:next function_body_length cyclomatic_complexity
-    func received(_ data: Data) async {
+    func received(_ data: Data, from task: URLSessionWebSocketTask) async {
         if let redirect = try? ParseCoding.jsonDecoder().decode(RedirectResponse.self, from: data) {
             if redirect.op == .redirect {
                 self.url = redirect.url
@@ -69,8 +69,9 @@ extension ParseLiveQuery: LiveQuerySocketDelegate {
         // Check if this is an error response
         if let error = try? ParseCoding.jsonDecoder().decode(ErrorResponse.self, from: data) {
             if !error.reconnect {
-                // Treat this as a user disconnect because the server does not want to hear from us anymore
-                await self.close()
+                // Treat this as a user disconnect because the server does not want to hear from us anymore.
+                // A reply from a task that was replaced meanwhile does not close the new one.
+                await self.close(ifCurrent: task)
             }
             guard let parseError = try? ParseCoding.jsonDecoder().decode(ParseError.self, from: data) else {
                 // Turn LiveQuery error into ParseError
@@ -102,8 +103,8 @@ extension ParseLiveQuery: LiveQuerySocketDelegate {
 				self.receiveDelegate?.received(error)
                 return
             }
-            self.clientId = response.clientId
-            await self.setStatus(.connected)
+            // A reply from a task that was replaced meanwhile does not connect the new one.
+            await self.setConnected(clientId: response.clientId, from: task)
         } else {
 
             if let preliminaryMessage = try? ParseCoding.jsonDecoder()
