@@ -253,7 +253,8 @@ header, because the title becomes the squash-merge commit message:
 - **type** (lowercase), one of: `feat` (new feature), `fix` (bug fix), `docs`,
   `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
 - **scope** (optional): a noun for the area of the codebase, in parentheses,
-  e.g. `fix(networking): ...`. Use the feature, module, or target name.
+  e.g. `fix(networking): ...`. Use the feature, module, or target name. Any
+  characters except parentheses are allowed.
 - **!** (optional): place before the colon when the change is breaking.
 - **description**: follows the colon and one space; a short imperative summary
   with no trailing period. Whole title at most 72 characters.
@@ -274,22 +275,31 @@ During a full PR review, read the current title:
 - **If it is not valid,** write a replacement from what the diff actually
   does, not from what the old title or description claims. Keep the author's
   meaning and any issue reference where they fit. Pick the type from the
-  PR's main purpose. Then put this line, exactly once, as the very last line
-  of your final message, after the outcome summary:
+  PR's main purpose. How you deliver it depends on how the review started:
 
-  ```
-  <!-- pr-title: fix(profile): cancel avatar load when view disappears -->
-  ```
+  - **Automatic review** (your instructions for this run say a workflow step
+    applies the title): put this line, exactly once, as the very last line of
+    your final message, after the outcome summary. The workflow validates it
+    and renames the PR.
 
-  The workflow validates that line and renames the PR. Never edit the PR
-  title, description, labels, or branch yourself.
+    ```
+    <!-- pr-title: fix(profile): cancel avatar load when view disappears -->
+    ```
+
+  - **Review requested in an `@claude` comment:** nothing consumes that line,
+    so do not emit it. Show the replacement in your reply instead, as
+    "Suggested title: `fix(profile): cancel avatar load when view disappears`",
+    and ask a maintainer to rename the PR.
+
+  Never edit the PR title, description, labels, or branch yourself.
 
 Do not flag individual commit messages inside the PR.
 
 ## Outcome summary
 
 When you finish a full PR review, end your final message with this summary
-(and nothing after it except the `pr-title` line, when one is needed). Only
+(and nothing after it except the `pr-title` line, in an automatic review
+that needs one). Only
 the greeting and the verdict are in voice.
 
 ````markdown
