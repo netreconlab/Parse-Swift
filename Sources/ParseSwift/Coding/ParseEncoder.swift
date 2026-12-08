@@ -450,7 +450,7 @@ internal class _ParseEncoder: Encoder {
                 } else if self.collectChildren {
                     // New object needs to be saved before it can be pointed to
                     self.newObjects.append(object)
-                } else if !dictionary.isEmpty {
+                } else if dictionary.count > 0 {
                     // Only top level objects can be saved without a pointer
                     throw ParseError(code: .otherCause, message: "Error. Could not resolve unsaved object while encoding.")
                 }
@@ -475,7 +475,7 @@ internal class _ParseEncoder: Encoder {
                 }
             } else if let currentFile = self.filesSavedBeforeThisOne?[value.id] {
                 valueToEncode = currentFile
-            } else if !dictionary.isEmpty {
+            } else if dictionary.count > 0 {
                 throw ParseError(code: .otherCause, message: "Error. Could not resolve unsaved file while encoding.")
             }
         }
@@ -580,7 +580,7 @@ private struct _ParseEncoderKeyedEncodingContainer<Key: CodingKey>: KeyedEncodin
             let replacedObjects = try parseObjects.compactMap {
                 try self.encoder.deepFindAndReplaceParseObjects($0)
             }
-            if !replacedObjects.isEmpty {
+            if replacedObjects.count > 0 {
                 self.encoder.codingPath.append(key)
                 defer { self.encoder.codingPath.removeLast() }
                 self.container[key.stringValue] = try replacedObjects.map { try self.encoder.box($0) }
@@ -592,7 +592,7 @@ private struct _ParseEncoderKeyedEncodingContainer<Key: CodingKey>: KeyedEncodin
             }
         } else if let parseFiles = value as? [ParseFile] {
             let replacedFiles = try parseFiles.compactMap { try self.encoder.deepFindAndReplaceParseFiles($0) }
-            if !replacedFiles.isEmpty {
+            if replacedFiles.count > 0 {
                 self.encoder.codingPath.append(key)
                 defer { self.encoder.codingPath.removeLast() }
                 self.container[key.stringValue] = try replacedFiles.map { try self.encoder.box($0) }

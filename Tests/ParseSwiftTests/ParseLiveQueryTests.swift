@@ -860,8 +860,8 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                 Task {
                     let current = await client.subscriptions.current
                     let pending = await client.subscriptions.pending
-                    XCTAssertTrue(current.isEmpty)
-                    XCTAssertTrue(pending.isEmpty)
+                    XCTAssertTrue(current.count == 0)
+                    XCTAssertTrue(pending.count == 0)
                     DispatchQueue.main.async {
                         expectation2.fulfill()
                     }
@@ -927,7 +927,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         } else {
             XCTAssertEqual(current.count, 0)
         }
-        if pending.isEmpty {
+        if pending.count == 0 {
             XCTAssertEqual(pending.count, 0)
         } else {
             XCTAssertEqual(pending.count, 1)
@@ -960,8 +960,8 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                 Task {
                     let current = await client.subscriptions.current
                     let pending = await client.subscriptions.pending
-                    XCTAssertTrue(current.isEmpty)
-                    XCTAssertTrue(pending.isEmpty)
+                    XCTAssertTrue(current.count == 0)
+                    XCTAssertTrue(pending.count == 0)
                     DispatchQueue.main.async {
                         expectation2.fulfill()
                     }
@@ -1033,7 +1033,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         } else {
             _ = XCTSkip("Should have 1 subscription, currently has \(current.count)")
         }
-        if pending.isEmpty {
+        if pending.count == 0 {
             XCTAssertEqual(pending.count, 0)
         } else {
             _ = XCTSkip("Should have 0 pending subscriptions, currently has \(pending.count)")
@@ -1065,8 +1065,8 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                 Task {
                     let current = await client.subscriptions.current
                     let pending = await client.subscriptions.pending
-                    XCTAssertTrue(current.isEmpty)
-                    XCTAssertTrue(pending.isEmpty)
+                    XCTAssertTrue(current.count == 0)
+                    XCTAssertTrue(pending.count == 0)
                     DispatchQueue.main.async {
                         expectation2.fulfill()
                     }
@@ -1138,7 +1138,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         } else {
             _ = XCTSkip("Should have 1 subscription, currently has \(current.count)")
         }
-        if pending.isEmpty {
+        if pending.count == 0 {
             XCTAssertEqual(pending.count, 0)
         } else {
             _ = XCTSkip("Should have 0 pending subscriptions, currently has \(pending.count)")
@@ -1164,7 +1164,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         subscription.handleSubscribe { subscribedQuery, isNew in
             XCTAssertEqual(query, subscribedQuery)
 			var originalTask: URLSessionWebSocketTask?
-			if keepCount.isEmpty {
+			if keepCount.count == 0 {
                 XCTAssertTrue(isNew)
                 XCTAssertNotNil(ParseLiveQuery.client?.task)
                 originalTask = ParseLiveQuery.client?.task
@@ -1480,7 +1480,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         } else {
             _ = XCTSkip("Should have 1 subscription, currently has \(current.count)")
         }
-        if pending.isEmpty {
+        if pending.count == 0 {
             XCTAssertEqual(pending.count, 0)
         } else {
             _ = XCTSkip("Should have 0 pending subscriptions, currently has \(pending.count)")
@@ -2241,7 +2241,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         let keepCount = KeepCount()
         subscription.handleSubscribe { subscribedQuery, isNew in
             XCTAssertEqual(query, subscribedQuery)
-			if keepCount.isEmpty {
+			if keepCount.count == 0 {
                 XCTAssertTrue(isNew)
 				keepCount.count += 1
                 expectation1.fulfill()
@@ -2251,7 +2251,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                     let current = await client.subscriptions.current
                     let pending = await client.subscriptions.pending
                     XCTAssertEqual(current.count, 1)
-                    if pending.isEmpty {
+                    if pending.count == 0 {
                         XCTAssertEqual(pending.count, 0)
                     }
                 }
@@ -2302,7 +2302,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         let keepCount = KeepCount()
         subscription.handleSubscribe { subscribedQuery, isNew in
             XCTAssertEqual(query, subscribedQuery)
-			if keepCount.isEmpty {
+			if keepCount.count == 0 {
                 XCTAssertTrue(isNew)
 				keepCount.count += 1
                 expectation1.fulfill()
@@ -2333,7 +2333,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                 await client.setStatus(.connected)
                 current = await client.subscriptions.current
                 pending = await client.subscriptions.pending
-                if current.isEmpty {
+                if current.count == 0 {
                     XCTAssertEqual(current.count, 0)
                 }
                 if pending.count == 1 {
@@ -2391,7 +2391,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         } else {
             _ = XCTSkip("Should have 1 subscription, currently has \(current.count)")
         }
-        if pending.isEmpty {
+        if pending.count == 0 {
             XCTAssertEqual(pending.count, 0)
         } else {
             _ = XCTSkip("Should have 0 pending subscriptions, currently has \(pending.count)")
