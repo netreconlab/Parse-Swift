@@ -379,7 +379,7 @@ internal extension ParseObject {
 				)
             var waitingToBeSaved = object.unsavedChildren
             if shouldReturnIfChildObjectsFound &&
-                waitingToBeSaved.count > 0 {
+                !waitingToBeSaved.isEmpty {
                 let error = ParseError(
 					code: .otherCause,
 					message: """
@@ -390,7 +390,7 @@ or disable transactions for this call.
 				)
                 throw error
             }
-            while waitingToBeSaved.count > 0 {
+            while !waitingToBeSaved.isEmpty {
                 var savableObjects = [ParseEncodable]()
                 var savableFiles = [ParseFile]()
                 var nextBatch = [ParseEncodable]()
@@ -410,7 +410,7 @@ or disable transactions for this call.
 								objectsSavedBeforeThisOne: objectsFinishedSaving,
 								filesSavedBeforeThisOne: filesFinishedSaving
 							)
-                        if waitingObjectInfo.unsavedChildren.count == 0 {
+                        if waitingObjectInfo.unsavedChildren.isEmpty {
                             // If this ParseObject has no additional children, it can be saved now
                             savableObjects.append(parseObject)
                         } else {
@@ -420,15 +420,15 @@ or disable transactions for this call.
                     }
                 }
                 waitingToBeSaved = nextBatch
-                if waitingToBeSaved.count > 0 &&
-                    savableObjects.count == 0 &&
-                    savableFiles.count == 0 {
+                if !waitingToBeSaved.isEmpty &&
+                    savableObjects.isEmpty &&
+                    savableFiles.isEmpty {
                     throw ParseError(
 						code: .otherCause,
 						message: "Found a circular dependency in ParseObject."
 					)
                 }
-                if savableObjects.count > 0 {
+                if !savableObjects.isEmpty {
                     let savedChildObjects = try await self.saveAll(
 						objects: savableObjects,
 						objectsSavedBeforeThisOne: objectsFinishedSaving,
