@@ -265,7 +265,12 @@ Not attempting to open ParseLiveQuery socket anymore
 
 	/// Starts a new run of attempts for a user's `open()` or `reconnect()`, so a close
 	/// queued by an earlier run that reached the limit does not close this one.
+	///
+	/// The task lock is held too, so a new run starts either before a close checks the run
+	/// and swaps the task, or after it has finished, never in between.
 	private func startNewRun() {
+		taskLock.lock()
+		defer { taskLock.unlock() }
 		otherLock.lock()
 		defer { otherLock.unlock() }
 		_isDisconnectedByUser = false
