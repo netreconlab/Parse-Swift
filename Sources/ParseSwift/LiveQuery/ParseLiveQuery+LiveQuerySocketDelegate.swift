@@ -56,6 +56,10 @@ extension ParseLiveQuery: LiveQuerySocketDelegate {
     func received(_ data: Data, from task: URLSessionWebSocketTask) async {
         if let redirect = try? ParseCoding.jsonDecoder().decode(RedirectResponse.self, from: data) {
             if redirect.op == .redirect {
+                // A redirect from a replaced task does not change the current connection.
+                guard self.task === task else {
+                    return
+                }
                 self.url = redirect.url
                 if self.status == .connected {
                     await self.close()

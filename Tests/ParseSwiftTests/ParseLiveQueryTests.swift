@@ -1432,6 +1432,27 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(client.task === task)
     }
 
+    func testRedirectFromReplacedTaskIsIgnored() async throws {
+        let client = try await quietClient()
+        guard let staleTask = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        await client.replaceTask()
+        let url = try XCTUnwrap(client.url)
+        let redirectURL = try XCTUnwrap(URL(string: "ws://redirect.example.com/parse"))
+        let response = RedirectResponse(op: .redirect, url: redirectURL)
+        let encoded = try ParseCoding.jsonEncoder().encode(response)
+
+        // A redirect received by the replaced task.
+        await client.received(encoded, from: staleTask)
+        XCTAssertEqual(client.url, url)
+
+        // The same redirect from the current task is followed.
+        await client.received(encoded, from: client.task)
+        XCTAssertEqual(client.url, redirectURL)
+    }
+
     func testConcurrentReplaceTaskKeepsOneTask() async throws {
         let client = try await quietClient()
         guard let task = client.task else {

@@ -274,26 +274,29 @@ Not attempting to open ParseLiveQuery socket anymore
 	}
 
 	/// Marks the client as closed by the user if `task` is still the current task.
-	private func markDisconnected(ifCurrent task: URLSessionWebSocketTask) -> Bool {
+	/// - returns: The run that was closed, or `nil` if `task` was replaced.
+	private func markDisconnected(ifCurrent task: URLSessionWebSocketTask) -> Int? {
 		taskLock.lock()
 		defer { taskLock.unlock() }
 		guard _task === task else {
-			return false
+			return nil
 		}
-		isDisconnectedByUser = true
-		return true
+		otherLock.lock()
+		defer { otherLock.unlock() }
+		_isDisconnectedByUser = true
+		return _run
 	}
 
 	/// Closes the client if `task` is still the current task, for a server reply that
 	/// asks the client to stop. A reply from a task that a user's `reconnect()` has
 	/// replaced does not close the new connection.
 	func close(ifCurrent task: URLSessionWebSocketTask) async {
-		guard markDisconnected(ifCurrent: task) else {
+		guard let run = markDisconnected(ifCurrent: task) else {
 			return
 		}
-		// If a new run replaces the task meanwhile, it also clears the flag, and this
-		// replacement is skipped because the task is no longer the expected one.
-		await replaceTask(expected: task)
+		// A user's `open()` or `reconnect()` can start a new run while the new task is
+		// created, so the task and the run are both checked in the step that swaps the task.
+		await replaceTask(expected: task, ifRun: run)
 	}
 
 	/// The current run of attempts.
