@@ -238,10 +238,17 @@ public class ParseLiveQuery: NSObject, @unchecked Sendable { // swiftlint:disabl
 	/// Updates the count of attempts. If it passes `liveQueryMaxConnectionAttempts`,
 	/// reports the error and closes the client, unless a new run has started by then.
 	/// The delegate is called after the lock is released, so it may call back into the client.
-	/// - returns: **true** if the limit is reached.
+	/// - parameter expectedRun: If it is given and a new run of attempts has started since,
+	/// nothing is changed. The run is checked in the same locked step as the update.
+	/// - returns: **true** if the limit is reached, or `nil` if `expectedRun` is no longer current.
 	@discardableResult
-	private func updateAttempts(_ update: (Int) -> Int) -> Bool {
+	private func updateAttempts(ifRun expectedRun: Int? = nil, _ update: (Int) -> Int) -> Bool? {
 		otherLock.lock()
+		if let expectedRun,
+		   _run != expectedRun {
+			otherLock.unlock()
+			return nil
+		}
 		_attempts = update(_attempts)
 		let isLimitReached = _attempts >= Parse.configuration.liveQueryMaxConnectionAttempts + 1 &&
 			!Parse.configuration.isTestingLiveQueryDontCloseSocket
@@ -316,6 +323,14 @@ Not attempting to open ParseLiveQuery socket anymore
 		otherLock.lock()
 		defer { otherLock.unlock() }
 		return _run == run
+	}
+
+	/// Marks the client as closed by the user and returns the current run.
+	private func markDisconnected() -> Int {
+		otherLock.lock()
+		defer { otherLock.unlock() }
+		_isDisconnectedByUser = true
+		return _run
 	}
 
 	/// Marks the client as closed by the user if no new run has started since `run`.
@@ -468,9 +483,15 @@ Not attempting to open ParseLiveQuery socket anymore
             return
         }
         // Resubscribe to all subscriptions by moving them in front of pending.
-        // This is done in one step so subscriptions removed meanwhile
+        // The task is checked on the subscriptions actor in the same step as the move,
+        // so a reply from a task replaced meanwhile cannot move the subscriptions of
+        // the task that replaced it, and subscriptions removed meanwhile
         // (e.g. by `closeAll()`) are not put back.
-        let tempPendingSubscriptions = await self.subscriptions.moveCurrentToPending()
+        guard let tempPendingSubscriptions = await self.subscriptions.moveCurrentToPending(
+            if: ownsConnection(task)
+        ) else {
+            return
+        }
 
         // The connection may have been closed or replaced meanwhile. If so, the
         // subscriptions stay pending and are sent when the next task connects.
@@ -486,6 +507,18 @@ Not attempting to open ParseLiveQuery socket anymore
                 try? await URLSession.liveQuery.send(messageToSend.1.messageData, task: task)
             }
         }
+    }
+
+    /// A check, run where the subscriptions move, that `task` still owns the connection.
+    func ownsConnection(_ task: URLSessionWebSocketTask) -> @Sendable () -> Bool {
+        { [self] in self.isCurrentAndNotClosed(task) }
+    }
+
+    /// Whether `task` is the current task and the user has not closed the connection.
+    private func isCurrentAndNotClosed(_ task: URLSessionWebSocketTask) -> Bool {
+        taskLock.lock()
+        defer { taskLock.unlock() }
+        return _task === task && !isDisconnectedByUser
     }
 
     /// Sets the client id and the connected status only if `task` is still the current task
@@ -515,49 +548,70 @@ extension ParseLiveQuery {
 
 	/// Resumes the current task unless the user closed the connection, which may have
 	/// happened after the resume was scheduled (e.g. while waiting out a backoff).
-	func resumeTaskIfNotClosed() async {
-		try? await self.resumeTask(isClosedChecked: true)
+	/// - parameter expected: If it is given and is no longer the current task, nothing is done.
+	/// - parameter run: If it is given and a new run of attempts has started since, nothing is done.
+	func resumeTaskIfNotClosed(
+		expected: URLSessionWebSocketTask? = nil,
+		ifRun run: Int? = nil
+	) async {
+		try? await self.resumeTask(isClosedChecked: true, expected: expected, run: run)
 	}
 
-	private func resumeTask(isClosedChecked: Bool) async throws {
+	private func resumeTask(
+		isClosedChecked: Bool,
+		expected: URLSessionWebSocketTask? = nil,
+		run: Int? = nil
+	) async throws {
 		guard let task else {
 			throw ParseError(
 				code: .other,
 				message: "No task available to resume a live query connection"
 			)
 		}
+		// A retry for a task or a run that has since been replaced does nothing.
+		if let expected,
+		   task !== expected {
+			return
+		}
+		if let run,
+		   !isCurrentRun(run) {
+			return
+		}
         switch task.state {
         case .suspended:
-			// Do nothing if the task was replaced, or the connection was closed, meanwhile.
-			guard resumeIfCurrent(task, isClosedChecked: isClosedChecked) else {
+			// Do nothing if the task or the run was replaced, or the connection was closed, meanwhile.
+			guard resumeIfCurrent(task, isClosedChecked: isClosedChecked, run: run) else {
 				return
 			}
             await URLSession.liveQuery.receive(task)
         case .completed, .canceling:
 			// If another caller replaced the task first, that caller starts the new one.
-			guard await replaceTask(expected: task) else {
+			guard await replaceTask(expected: task, ifRun: run) else {
 				return
 			}
-			try await resumeTask(isClosedChecked: isClosedChecked)
+			try await resumeTask(isClosedChecked: isClosedChecked, run: run)
         case .running:
-            try await self.open(isUserWantsToConnect: false)
+            try await self.openAutomatically(ifRun: run)
         @unknown default:
             break
         }
     }
 
-	/// Resumes `task` only if it is still the current task and, when `isClosedChecked`
-	/// is **true**, the user has not closed the connection. Both are checked and the task
-	/// is resumed while holding the task lock, so `close()` or `reconnect()` cannot swap
-	/// in a new task in between.
+	/// Resumes `task` only if it is still the current task, no new run has started since
+	/// `run` when it is given and, when `isClosedChecked` is **true**, the user has not closed
+	/// the connection. All are checked and the task is resumed while holding the task lock,
+	/// so `close()`, `open()` or `reconnect()` cannot swap in a new task or start a new run
+	/// in between.
 	private func resumeIfCurrent(
 		_ task: URLSessionWebSocketTask,
-		isClosedChecked: Bool
+		isClosedChecked: Bool,
+		run: Int? = nil
 	) -> Bool {
 		taskLock.lock()
 		defer { taskLock.unlock() }
 		guard _task === task,
-			  !isClosedChecked || !isDisconnectedByUser else {
+			  !isClosedChecked || !isDisconnectedByUser,
+			  run.map(isCurrentRun) ?? true else {
 			return false
 		}
 		task.resume()
@@ -649,10 +703,37 @@ extension ParseLiveQuery {
     /// - parameter completion: Returns `nil` if successful, an `Error` otherwise.
     public func open(isUserWantsToConnect: Bool = true,
                      completion: @escaping @Sendable (Error?) -> Void) {
+        open(isUserWantsToConnect: isUserWantsToConnect, ifRun: nil, completion: completion)
+    }
+
+    /// Continues connecting for a retry bound to `run`. A retry from a run that has since
+    /// been replaced by a user's `open()` or `reconnect()` does nothing.
+    private func openAutomatically(ifRun run: Int?) async throws {
+        let _: Void = try await withCheckedThrowingContinuation { continuation in
+            self.open(isUserWantsToConnect: false, ifRun: run) { error in
+                guard let error = error else {
+                    continuation.resume(with: .success(()))
+                    return
+                }
+                continuation.resume(with: .failure(error))
+            }
+        }
+    }
+
+    /// - parameter run: If it is given and a new run of attempts has started since,
+    /// nothing is done. Only automatic retries pass a run.
+    func open(isUserWantsToConnect: Bool,
+              ifRun run: Int?,
+              completion: @escaping @Sendable (Error?) -> Void) {
         if isUserWantsToConnect {
             // Start a fresh run of attempts so an earlier run that reached
             // `liveQueryMaxConnectionAttempts` does not close the client again.
             startNewRun()
+        } else if let run,
+                  !isCurrentRun(run) {
+            // A retry from an older run leaves the new run alone.
+            completion(nil)
+            return
         }
         if self.status == .connected ||
             self.isDisconnectedByUser {
@@ -691,6 +772,7 @@ extension ParseLiveQuery {
             }
         } else {
             resumeAfterBackoff(isUserWantsToConnect: isUserWantsToConnect,
+                               ifRun: run,
                                completion: completion)
         }
     }
@@ -698,25 +780,46 @@ extension ParseLiveQuery {
     /// Resumes the current task after the backoff for the next attempt. An automatic
     /// retry past `liveQueryMaxConnectionAttempts` is not made.
     private func resumeAfterBackoff(isUserWantsToConnect: Bool,
+                                    ifRun run: Int?,
                                     completion: @escaping @Sendable (Error?) -> Void) {
         // A user-started run counts its first attempt as 1, set in `open()`.
-        if !isUserWantsToConnect,
-           updateAttempts({ $0 + 1 }) {
-            // The budget is spent and the client is closing, so do not retry.
-            let error = ParseError(code: .otherCause,
-                                   // swiftlint:disable:next line_length
-                                   message: "ParseLiveQuery Error: reached max attempts of \(Parse.configuration.liveQueryMaxConnectionAttempts)")
-            completion(error)
-            return
+        if !isUserWantsToConnect {
+            switch updateAttempts(ifRun: run, { $0 + 1 }) {
+            case nil:
+                // A new run started meanwhile, so this retry stops.
+                completion(nil)
+                return
+            case true?:
+                // The budget is spent and the client is closing, so do not retry.
+                let error = ParseError(code: .otherCause,
+                                       // swiftlint:disable:next line_length
+                                       message: "ParseLiveQuery Error: reached max attempts of \(Parse.configuration.liveQueryMaxConnectionAttempts)")
+                completion(error)
+                return
+            case false?:
+                break
+            }
         }
+        let retry = makeBackoffRetry(ifRun: run)
         Task {
             let nanoSeconds = UInt64(Utility.reconnectInterval(attempts) * 1_000_000_000)
             try await Task.sleep(nanoseconds: nanoSeconds)
 
-            await self.resumeTaskIfNotClosed()
+            await retry()
             let error = ParseError(code: .otherCause,
                                    message: "ParseLiveQuery Error: attempted to open socket \(self.attempts) time(s)")
             completion(error)
+        }
+    }
+
+    /// Makes the retry that runs after a backoff, bound to `run` (or the current run) and to
+    /// the current task, so a retry still sleeping when a user's `open()` or `reconnect()`
+    /// starts a new run, or when its task is replaced, does not act on the new connection.
+    func makeBackoffRetry(ifRun run: Int? = nil) -> @Sendable () async -> Void {
+        let run = run ?? self.run
+        let scheduledTask = self.task
+        return { [self] in
+            await self.resumeTaskIfNotClosed(expected: scheduledTask, ifRun: run)
         }
     }
 
@@ -726,8 +829,10 @@ extension ParseLiveQuery {
     /// stuck connecting on a dead socket can always be reset. Subscriptions are kept
     /// and are sent again the next time the client connects.
     public func close() async {
-		self.isDisconnectedByUser = true
-		await replaceTask()
+		let run = markDisconnected()
+		// A user's `open()` or `reconnect()` that starts a new run while the new task is
+		// created wins: the run is checked again in the step that swaps the task.
+		await replaceTask(ifRun: run)
     }
 
     /**

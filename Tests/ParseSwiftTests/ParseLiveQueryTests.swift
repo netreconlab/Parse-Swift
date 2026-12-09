@@ -1159,6 +1159,131 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(isPendingEmpty)
     }
 
+    func testMoveCurrentToPendingChecksOwner() async throws {
+        let subscriptions = Subscriptions()
+        let requestId = RequestId(value: 1)
+        let record = try await subscriptionRecord(requestId)
+        await subscriptions.updateCurrent([requestId: record])
+
+        // A task that no longer owns the connection moves nothing.
+        let notMoved = await subscriptions.moveCurrentToPending(if: { false })
+        XCTAssertNil(notMoved)
+        var current = await subscriptions.getCurrent()
+        XCTAssertEqual(current[requestId], record)
+        var isPendingEmpty = await subscriptions.isPendingEmpty()
+        XCTAssertTrue(isPendingEmpty)
+
+        let moved = await subscriptions.moveCurrentToPending(if: { true })
+        XCTAssertEqual(moved?.count, 1)
+        XCTAssertEqual(moved?.first?.1, record)
+        current = await subscriptions.getCurrent()
+        XCTAssertTrue(current.isEmpty)
+        isPendingEmpty = await subscriptions.isPendingEmpty()
+        XCTAssertFalse(isPendingEmpty)
+    }
+
+    func testRetryFromOldRunDoesNothing() async throws {
+        let client = try await quietClient()
+        guard let task = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        XCTAssertEqual(task.state, .suspended)
+        // A retry scheduled by the current run, still sleeping.
+        let retry = client.makeBackoffRetry()
+        // A user's open starts a new run. The client looks busy connecting,
+        // so this open does not resume the task itself.
+        await client.setStatus(.connecting)
+        client.open { _ in }
+        XCTAssertFalse(client.isDisconnectedByUser)
+
+        // The old run's retry wakes up and leaves the new run's task alone.
+        await retry()
+
+        XCTAssertTrue(client.task === task)
+        XCTAssertEqual(task.state, .suspended)
+        await client.close()
+    }
+
+    func testRetryForReplacedTaskDoesNothing() async throws {
+        let client = try await quietClient()
+        guard let staleTask = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        await client.setStatus(.connecting)
+        client.open { _ in }
+        // A retry scheduled for the current task, still sleeping.
+        let retry = client.makeBackoffRetry()
+        await client.replaceTask()
+        guard let task = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        XCTAssertFalse(task === staleTask)
+        XCTAssertEqual(task.state, .suspended)
+
+        // The retry wakes up in the same run and does not resume the task that replaced its own.
+        await retry()
+
+        XCTAssertTrue(client.task === task)
+        XCTAssertEqual(task.state, .suspended)
+        await client.close()
+    }
+
+    func testAutomaticOpenFromOldRunDoesNotCountAttempt() async throws {
+        let client = try await quietClient()
+        guard let task = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        let oldRun = client.run
+        await client.setStatus(.connecting)
+        client.open { _ in }
+        XCTAssertNotEqual(client.run, oldRun)
+        // The new run is waiting for its socket, where an automatic open would count an attempt.
+        XCTAssertTrue(client.setSocketStatus(.socketNotEstablished, ifCurrent: task))
+        let attempts = client.attempts
+
+        // A retry from the old run reaches open after the new run started.
+        let expectation1 = XCTestExpectation(description: "Open")
+        client.open(isUserWantsToConnect: false, ifRun: oldRun) { error in
+            XCTAssertNil(error)
+            expectation1.fulfill()
+        }
+        await fulfillment(of: [expectation1], timeout: 20.0)
+
+        XCTAssertEqual(client.attempts, attempts)
+        XCTAssertTrue(client.task === task)
+        XCTAssertEqual(task.state, .suspended)
+        await client.close()
+    }
+
+    func testConnectedReplyLosesOwnershipBeforeSubscriptionsMove() async throws {
+        let client = try await quietClient()
+        client.isDisconnectedByUser = false
+        guard let staleTask = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        let requestId = RequestId(value: 1)
+        let record = try await subscriptionRecord(requestId)
+        await client.subscriptions.updateCurrent([requestId: record])
+        // The connected reply's check passed for this task, then the task is replaced
+        // before the reply reaches the subscriptions actor.
+        let ownsConnection = client.ownsConnection(staleTask)
+        await client.replaceTask()
+
+        let moved = await client.subscriptions.moveCurrentToPending(if: ownsConnection)
+
+        XCTAssertNil(moved)
+        let current = await client.subscriptions.getCurrent()
+        XCTAssertEqual(current[requestId], record)
+        let isPendingEmpty = await client.subscriptions.isPendingEmpty()
+        XCTAssertTrue(isPendingEmpty)
+        await client.close()
+    }
+
     func quietClient() async throws -> ParseLiveQuery {
         let client = try await ParseLiveQuery()
         // Stop the connection attempt started by init so the test controls the task.

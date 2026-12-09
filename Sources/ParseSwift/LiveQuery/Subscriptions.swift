@@ -69,6 +69,18 @@ extension Subscriptions {
         pending = moved
         return moved
     }
+
+    /// Moves every current subscription in front of the pending ones if `isOwner` returns
+    /// **true** when the move runs. The check and the move happen in one actor step.
+    /// - returns: The pending subscriptions in send order, or `nil` if `isOwner` returned **false**.
+    func moveCurrentToPending(
+        if isOwner: @Sendable () -> Bool
+    ) -> [(RequestId, ParseLiveQuery.SubscriptionRecord)]? {
+        guard isOwner() else {
+            return nil
+        }
+        return moveCurrentToPending()
+    }
 }
 
 // MARK: PendingSubscriptions
