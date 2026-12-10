@@ -48,11 +48,11 @@ extension ParseLiveQuery: LiveQuerySocketDelegate {
             // only: a user's `open()` that starts a run while this task is still current
             // does nothing, because the client still looks connected, so the dead task
             // must be replaced whatever the run.
-            guard await self.replaceTask(expected: task) else {
+            guard let installed = await self.installTask(expected: task) else {
                 return
             }
             // Try to reconnect
-            await self.reconnectAfterFailure(ofRun: run)
+            await self.reconnectAfterFailure(ofRun: run, installed: installed)
         }
     }
 
@@ -206,10 +206,10 @@ extension ParseLiveQuery: LiveQuerySocketDelegate {
 			// still current does nothing, because the client still looks connected,
 			// so the dead task must be replaced whatever the run. Do nothing if
 			// `close()` or `reconnect()` replaced it in the meantime.
-			guard await self.replaceTask(expected: failedTask) else {
+			guard let installed = await self.installTask(expected: failedTask) else {
 				return
 			}
-			await self.reconnectAfterFailure(ofRun: run)
+			await self.reconnectAfterFailure(ofRun: run, installed: installed)
 		}
 	}
 

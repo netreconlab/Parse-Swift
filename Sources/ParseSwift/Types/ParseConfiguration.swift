@@ -180,7 +180,8 @@ public struct ParseConfiguration {
      LiveQuery Server. After that many failed attempts the client closes and stays closed until
      `open()` or `reconnect()` is called or a new subscription is made. Defaults to 20.
      - parameter liveQueryMaxMessageSize: The largest message, in bytes, that a Parse LiveQuery
-     connection accepts from the server. A larger message fails the connection. Defaults to 16 MiB.
+     connection accepts from the server. A larger message fails the connection. Defaults to 16 MiB,
+     which is also used if the value is zero or less.
      - parameter parseFileTransfer: Override the default transfer behavior for `ParseFile`'s.
      Allows for direct uploads to other file storage providers.
      - parameter authentication: A callback block that will be used to receive/accept/decline network challenges.
@@ -244,7 +245,8 @@ public struct ParseConfiguration {
         self.maxConnectionAttempts = maxConnectionAttempts
         self.liveQueryConnectionAdditionalProperties = liveQueryConnectionAdditionalProperties
         self.liveQueryMaxConnectionAttempts = liveQueryMaxConnectionAttempts
-        self.liveQueryMaxMessageSize = liveQueryMaxMessageSize
+        // A size of zero or less would fail every incoming message, so use the default.
+        self.liveQueryMaxMessageSize = liveQueryMaxMessageSize > 0 ? liveQueryMaxMessageSize : 16_777_216
         self.parseFileTransfer = parseFileTransfer ?? ParseFileDefaultTransfer()
         self.primitiveStore = primitiveStore ?? InMemoryPrimitiveStore()
     }

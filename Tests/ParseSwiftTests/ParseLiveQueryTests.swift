@@ -304,6 +304,16 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(client.task.maximumMessageSize, 4 * 1024 * 1024)
     }
 
+    func testNonPositiveMaxMessageSizeUsesDefault() throws {
+        let url = try XCTUnwrap(URL(string: "http://localhost:1337/parse"))
+        for size in [0, -1] {
+            let configuration = ParseConfiguration(applicationId: "applicationId",
+                                                   serverURL: url,
+                                                   liveQueryMaxMessageSize: size)
+            XCTAssertEqual(configuration.liveQueryMaxMessageSize, 16 * 1024 * 1024)
+        }
+    }
+
     func testStandardMessageEncoding() async throws {
         guard let installationId = await BaseParseInstallation.currentContainer().installationId else {
             XCTFail("Should have installationId")
@@ -1275,20 +1285,18 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(client.task === deadTask)
 
         // The handler replaces the dead task whatever the run.
-        let isReplaced = await client.replaceTask(expected: deadTask)
-        XCTAssertTrue(isReplaced)
-        guard let task = client.task else {
-            XCTFail("Should have a task")
+        guard let task = await client.installTask(expected: deadTask) else {
+            XCTFail("Should replace the dead task")
             return
         }
-        XCTAssertFalse(task === deadTask)
+        XCTAssertTrue(client.task === task)
         XCTAssertEqual(task.state, .suspended)
         // Unregistered so its socket events do not reach the client during the test.
         await URLSession.liveQuery.removeTask(task)
         let attempts = client.attempts
 
         // The run is stale, so the new task starts at once and nothing is counted.
-        await client.reconnectAfterFailure(ofRun: oldRun)
+        await client.reconnectAfterFailure(ofRun: oldRun, installed: task)
 
         XCTAssertNotEqual(task.state, .suspended)
         XCTAssertEqual(client.attempts, attempts)
@@ -1305,10 +1313,8 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         await client.setStatus(.connecting)
         client.open { _ in }
         let run = client.run
-        let isReplaced = await client.replaceTask(expected: deadTask)
-        XCTAssertTrue(isReplaced)
-        guard let task = client.task else {
-            XCTFail("Should have a task")
+        guard let task = await client.installTask(expected: deadTask) else {
+            XCTFail("Should replace the dead task")
             return
         }
         await URLSession.liveQuery.removeTask(task)
@@ -1316,11 +1322,41 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
 
         // No new run started, so the failure counts as one of its attempts
         // and the new task waits out the backoff.
-        await client.reconnectAfterFailure(ofRun: run)
+        await client.reconnectAfterFailure(ofRun: run, installed: task)
 
         // Only the count is checked: the backoff can be 0 s, so the retry may
         // already have resumed the task.
         XCTAssertEqual(client.attempts, attempts + 1)
+        await client.close()
+    }
+
+    func testFailureFromOldRunLeavesLaterReplacementAlone() async throws {
+        let client = try await quietClient()
+        guard let deadTask = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        await client.setStatus(.connected)
+        let oldRun = client.run
+        guard let installed = await client.installTask(expected: deadTask) else {
+            XCTFail("Should replace the dead task")
+            return
+        }
+        // Before the old handler starts its task, a new run starts and a later
+        // replacement takes over, as a user's `reconnect()` would do.
+        await client.setStatus(.connected)
+        client.open { _ in }
+        guard let later = await client.installTask(expected: installed) else {
+            XCTFail("Should replace the installed task")
+            return
+        }
+        await URLSession.liveQuery.removeTask(later)
+
+        // The old handler starts only the task it installed, which is gone.
+        await client.reconnectAfterFailure(ofRun: oldRun, installed: installed)
+
+        XCTAssertTrue(client.task === later)
+        XCTAssertEqual(later.state, .suspended)
         await client.close()
     }
 

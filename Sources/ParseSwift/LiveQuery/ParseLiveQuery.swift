@@ -830,15 +830,15 @@ extension ParseLiveQuery {
         }
     }
 
-    /// Starts the task that replaced a failed one. If no new run has started since `run`,
-    /// the failure counts as one of that run's attempts and the retry waits out the backoff.
+    /// Starts `installed`, the task that replaced a failed one. If no new run has started since
+    /// `run`, the failure counts as one of that run's attempts and the retry waits out the backoff.
     /// Otherwise a user's `open()` started a new run while the failed task was still current
-    /// and did nothing, because the client still looked connected. The new task is then
-    /// started right away as that run's first attempt, and nothing is counted.
-    func reconnectAfterFailure(ofRun run: Int) async {
+    /// and did nothing, because the client still looked connected. `installed` is then
+    /// started right away as that run's first attempt, and nothing is counted. It is started
+    /// only while it is still current, so a later replacement keeps its own backoff.
+    func reconnectAfterFailure(ofRun run: Int, installed: URLSessionWebSocketTask) async {
         guard isCurrentRun(run) else {
-            let resume = makeBackoffRetry()
-            await resume()
+            await resumeTaskIfNotClosed(expected: installed)
             return
         }
         open(isUserWantsToConnect: false, ifRun: run) { _ in }
@@ -890,6 +890,15 @@ extension ParseLiveQuery {
 	 */
 	@discardableResult
 	func replaceTask(expected: URLSessionWebSocketTask? = nil, ifRun run: Int? = nil) async -> Bool {
+		await installTask(expected: expected, ifRun: run) != nil
+	}
+
+	/// Does what `replaceTask(expected:ifRun:)` does.
+	/// - returns: The task that was made current, or `nil` if nothing was changed.
+	func installTask(
+		expected: URLSessionWebSocketTask? = nil,
+		ifRun run: Int? = nil
+	) async -> URLSessionWebSocketTask? {
 		// Register the new task before it becomes current, so a caller
 		// that replaces it in turn also unregisters it.
 		let newTask = await URLSession.liveQuery.createTask(
@@ -900,7 +909,7 @@ extension ParseLiveQuery {
 		guard isSwapped else {
 			await URLSession.liveQuery.removeTask(newTask)
 			newTask.cancel()
-			return false
+			return nil
 		}
 		if let oldTask {
 			// Unregister the task before cancelling it so the failing
@@ -908,7 +917,7 @@ extension ParseLiveQuery {
 			await URLSession.liveQuery.removeTask(oldTask)
 		}
 		oldTask?.cancel(with: .goingAway, reason: nil)
-		return true
+		return newTask
 	}
 
 	/// Sets the socket status for `task` only if it is still the current task. The task is
