@@ -60,7 +60,8 @@ promise to the developers who adopt it, not a current state of affairs.
     their camelCase names (`pushType`, `collapseId`, `expiry`, `topic`) only
     from version 6.9.1; earlier versions read only the snake_case names
     (`push_type`, `collapse_id`, `expiration_time`). Parse Server 8.0.0
-    depends on adapter 6.10.0.
+    shipped with adapter 6.10.0; check the `package.json` of the Parse
+    Server version you target.
   - `@parse/node-apn` sets the remaining defaults, such as a priority of 10.
     It does not fill in Live Activity fields such as `event` or `timestamp`;
     the payload must carry them.
