@@ -162,7 +162,7 @@ public class ParseLiveQuery: NSObject, @unchecked Sendable { // swiftlint:disabl
 
 	nonisolated(unsafe) private static var _client: ParseLiveQuery?
 	nonisolated(unsafe) private static var _isConfiguring: Bool = false
-	private var _task: URLSessionWebSocketTask!
+	private var _task: (any LiveQueryWebSocketTask)!
 	private var _status: ConnectionStatus = .socketNotEstablished
 	private var _isDisconnectedByUser: Bool = false
 	private var _url: URL?
@@ -173,7 +173,7 @@ public class ParseLiveQuery: NSObject, @unchecked Sendable { // swiftlint:disabl
 
     let notificationQueue: DispatchQueue
 	let subscriptions = Subscriptions()
-	var task: URLSessionWebSocketTask! {
+	var task: (any LiveQueryWebSocketTask)! {
 		get {
 			taskLock.lock()
 			defer { taskLock.unlock() }
