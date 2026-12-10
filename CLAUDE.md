@@ -40,7 +40,7 @@ promise to the developers who adopt it, not a current state of affairs.
   main file, an async/await version in `+async.swift`, and a Combine
   publisher in `+combine.swift`. The async and Combine versions wrap the
   completion-handler one. A new or changed call is added in all three, with
-  tests for each.
+  tests for each. LiveQuery is the exception; see below.
 - **Networking** goes through `API.Command` and its relatives in
   `Sources/ParseSwift/API`, over `URLSession`. No call builds its own
   request.
@@ -50,6 +50,11 @@ promise to the developers who adopt it, not a current state of affairs.
 - **Storage** is the Keychain on Apple platforms and an in-memory or
   developer-supplied store elsewhere (`Sources/ParseSwift/Storage`).
 - **LiveQuery** uses `URLSessionWebSocketTask` (`Sources/ParseSwift/LiveQuery`).
+  It works over a socket, not `API.Command`, so the three-forms rule does not
+  apply: new or changed LiveQuery API is async/await only. Do not add
+  completion-handler or Combine versions, and do not ask for them in review.
+  The existing completion-handler and Combine forms of `open` and `sendPing`
+  stay for compatibility.
 - **SwiftUI** is supported through the view models (`CloudViewModel`,
   `QueryViewModel`, `Subscription`), which run on the `@MainActor`.
 
