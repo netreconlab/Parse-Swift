@@ -159,6 +159,22 @@ public struct ParsePush<V: ParsePushPayloadable>: ParseTypeable {
     }
 }
 
+// MARK: Encodable
+extension ParsePush {
+
+    /**
+     Encodes the push in the format that is sent to the Parse Server `push` endpoint,
+     so `description` shows the request body. A payload that conforms to
+     `ParsePushApplePayload` is nested under `aps`, with its notification header fields
+     next to it. Any other payload is encoded as is.
+     - parameter encoder: The encoder to write data to.
+     - throws: An error if the push cannot be encoded.
+     */
+    public func encode(to encoder: Encoder) throws {
+        try ParsePushNotificationBody(push: self).encode(to: encoder)
+    }
+}
+
 // MARK: Sendable
 extension ParsePush {
 

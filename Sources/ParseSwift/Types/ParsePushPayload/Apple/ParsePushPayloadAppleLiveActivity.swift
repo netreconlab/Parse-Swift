@@ -166,24 +166,26 @@ extension ParsePushPayloadAppleLiveActivity {
      `ContentState` implementation.
      - parameter contentState: Any `Codable` object that matches your `ContentState`.
      - returns: A mutated instance of `ParsePushPayloadAppleLiveActivity` for easy chaining.
+     - note: ActivityKit decodes the content state with the default `JSONDecoder` strategies,
+     so it is encoded with the default `JSONEncoder` strategies instead of the ones Parse uses.
+     For example, a `Date` is sent as the number of seconds since 00:00:00 UTC on 1 January 2001.
      */
     public func setContentState<V>(_ contentState: V) -> Self where V: Codable & Sendable {
         var mutablePayload = self
-        mutablePayload.contentState = AnyCodable(contentState)
+        mutablePayload.contentState = AnyCodable(ParsePushLiveActivityValue(value: contentState))
         return mutablePayload
     }
 
     /**
      Get the `content-state` using any type that conforms to `Codable`.
-     - returns: The content state casted to the inferred type.
-     - throws: An error of type `ParseError`.
+     This works on a payload you created and on one that was decoded, for example
+     from the `payload` of a `ParsePushStatus`.
+     - returns: The content state decoded as the inferred type.
+     - throws: An error of type `ParseError` when there is no content state or it
+     cannot be decoded as the inferred type.
      */
     public func getContentState<V>() throws -> V where V: Codable & Sendable {
-        guard let contentState = contentState?.value as? V else {
-            throw ParseError(code: .otherCause,
-                             message: "Cannot be casted to the inferred type")
-        }
-        return contentState
+        try Self.liveActivityValue(contentState)
     }
 
     /**
@@ -191,23 +193,65 @@ extension ParsePushPayloadAppleLiveActivity {
      - parameter attributes: Any `Codable` object that matches your `ActivityAttributes`.
      - returns: A mutated instance of `ParsePushPayloadAppleLiveActivity` for easy chaining.
      - warning: Used along with `attributesType` when the `event` is `start`.
+     - note: ActivityKit decodes the attributes with the default `JSONDecoder` strategies,
+     so they are encoded with the default `JSONEncoder` strategies instead of the ones Parse uses.
+     For example, a `Date` is sent as the number of seconds since 00:00:00 UTC on 1 January 2001.
      */
     public func setAttributes<V>(_ attributes: V) -> Self where V: Codable & Sendable {
         var mutablePayload = self
-        mutablePayload.attributes = AnyCodable(attributes)
+        mutablePayload.attributes = AnyCodable(ParsePushLiveActivityValue(value: attributes))
         return mutablePayload
     }
 
     /**
      Get the `attributes` using any type that conforms to `Codable`.
-     - returns: The attributes casted to the inferred type.
-     - throws: An error of type `ParseError`.
+     This works on a payload you created and on one that was decoded, for example
+     from the `payload` of a `ParsePushStatus`.
+     - returns: The attributes decoded as the inferred type.
+     - throws: An error of type `ParseError` when there are no attributes or they
+     cannot be decoded as the inferred type.
      */
     public func getAttributes<V>() throws -> V where V: Codable & Sendable {
-        guard let attributes = attributes?.value as? V else {
+        try Self.liveActivityValue(attributes)
+    }
+
+    /**
+     Return a value stored by `setContentState(_:)` or `setAttributes(_:)`, or one that was decoded.
+     A decoded value is held as JSON, so it is decoded as `V` with the default `JSONDecoder`
+     strategies, the same way ActivityKit decodes it on the device.
+     */
+    static func liveActivityValue<V>(_ storedValue: AnyCodable?) throws -> V where V: Codable & Sendable {
+        guard let storedValue = storedValue else {
             throw ParseError(code: .otherCause,
-                             message: "Cannot be casted to the inferred type")
+                             message: "Cannot be casted to the inferred type because the value is missing")
         }
-        return attributes
+        if let value = storedValue.value as? ParsePushLiveActivityValue<V> {
+            return value.value
+        }
+        if let value = storedValue.value as? V {
+            return value
+        }
+        do {
+            let encoded = try JSONEncoder().encode(storedValue)
+            return try JSONDecoder().decode(V.self, from: encoded)
+        } catch {
+            throw ParseError(message: "Cannot be casted to the inferred type",
+                             swift: error)
+        }
+    }
+}
+
+/**
+ A Live Activity `content-state` or `attributes` value. It is encoded with the default
+ `JSONEncoder` strategies, whichever encoder encodes the payload, because ActivityKit
+ decodes these values with the default `JSONDecoder` strategies.
+ */
+struct ParsePushLiveActivityValue<V: Codable & Sendable>: Encodable, Sendable {
+    let value: V
+
+    func encode(to encoder: Encoder) throws {
+        let encoded = try JSONEncoder().encode(value)
+        let json = try JSONDecoder().decode(AnyCodable.self, from: encoded)
+        try json.encode(to: encoder)
     }
 }

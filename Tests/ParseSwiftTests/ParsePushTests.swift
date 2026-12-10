@@ -153,16 +153,19 @@ class ParsePushTests: XCTestCase, @unchecked Sendable {
         let fcmPayload = ParsePushPayloadFirebase(notification: .init(body: "Bye FCM"))
         let installationQuery = Installation.query(isNotNull(key: "objectId"))
 
+        // An Apple payload is described in the format that is sent to the server.
         let push = ParsePush(payload: applePayload)
         XCTAssertEqual(push.debugDescription,
-                       "{\"data\":{\"alert\":{\"body\":\"Hello from ParseSwift!\"}}}")
+                       // swiftlint:disable:next line_length
+                       "{\"data\":{\"aps\":{\"alert\":{\"body\":\"Hello from ParseSwift!\"}},\"pushType\":\"alert\"}}")
         let push2 = ParsePush(payload: applePayload, query: installationQuery)
         XCTAssertEqual(push2.debugDescription,
                        // swiftlint:disable:next line_length
-                       "{\"data\":{\"alert\":{\"body\":\"Hello from ParseSwift!\"}},\"where\":{\"objectId\":{\"$ne\":null}}}")
+                       "{\"data\":{\"aps\":{\"alert\":{\"body\":\"Hello from ParseSwift!\"}},\"pushType\":\"alert\"},\"where\":{\"objectId\":{\"$ne\":null}}}")
         let push3 = ParsePush(payload: applePayload, expirationInterval: 7)
         XCTAssertEqual(push3.debugDescription,
-                       "{\"data\":{\"alert\":{\"body\":\"Hello from ParseSwift!\"}},\"expiration_interval\":7}")
+                       // swiftlint:disable:next line_length
+                       "{\"data\":{\"aps\":{\"alert\":{\"body\":\"Hello from ParseSwift!\"}},\"pushType\":\"alert\"},\"expiration_interval\":7}")
         let push4 = ParsePush(payload: fcmPayload)
         XCTAssertEqual(push4.debugDescription,
                        "{\"data\":{\"notification\":{\"body\":\"Bye FCM\"}}}")

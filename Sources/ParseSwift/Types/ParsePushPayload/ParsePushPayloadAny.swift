@@ -31,6 +31,27 @@ public struct ParsePushPayloadAny: ParsePushApplePayloadable, ParsePushFirebaseP
     public var data: [String: String]?
     public var notification: ParsePushFirebaseNotification?
     public var alert: ParsePushAppleAlert?
+    /**
+     The unique ID for the notification. Sent as the `apns-id` header.
+     - note: For Apple OS's only.
+     */
+    public var id: UUID?
+    /**
+     The unique ID for this request.
+     - note: For Apple OS's only. Used for broadcast push notifications.
+     */
+    public var requestId: UUID?
+    /**
+     A base64-encoded string that identifies the channel to publish the payload.
+     - note: For Apple OS's only. Used for broadcast push notifications.
+     */
+    public var channelId: String?
+    /**
+     The criteria the system evaluates to determine if it displays the notification in the current Focus.
+     - note: For Apple OS's only. The parse-server-push-adapter only delivers this value inside `aps`,
+     so send it with `ParsePushPayloadApple`, for example by using `convertToApple()`.
+     */
+    public var filterCriteria: String?
     var badge: AnyCodable?
     var sound: AnyCodable?
     var priority: AnyCodable?
@@ -65,6 +86,14 @@ public struct ParsePushPayloadAny: ParsePushApplePayloadable, ParsePushFirebaseP
         alert = try Self.decodeAlert(apsValues)
         threadId = try Self.decodeIfPresent(String.self, apsValues, keys: ["thread-id", "threadId"])
         topic = try values.decodeIfPresent(String.self, forKey: .key("topic"))
+        // This payload can hold data for any platform, where these keys may be custom
+        // data in another format. Only a value in the APNs format is read as the header field.
+        id = try? values.decodeIfPresent(UUID.self, forKey: .key("id"))
+        requestId = try? values.decodeIfPresent(UUID.self, forKey: .key("requestId"))
+        channelId = try? values.decodeIfPresent(String.self, forKey: .key("channelId"))
+        filterCriteria = try Self.decodeIfPresent(String.self,
+                                                  apsValues,
+                                                  keys: ["filter-criteria", "filterCriteria"])
         interruptionLevel = try Self.decodeIfPresent(String.self,
                                                      apsValues,
                                                      keys: ["interruption-level", "interruptionLevel"])
@@ -154,6 +183,10 @@ public struct ParsePushPayloadAny: ParsePushApplePayloadable, ParsePushFirebaseP
         payload.interruptionLevel = interruptionLevel
         payload.relevanceScore = relevanceScore
         payload.alert = alert
+        payload.id = id
+        payload.requestId = requestId
+        payload.channelId = channelId
+        payload.filterCriteria = filterCriteria
         payload.badge = badge
         payload.sound = sound
         if let priority = priority?.value as? Int {

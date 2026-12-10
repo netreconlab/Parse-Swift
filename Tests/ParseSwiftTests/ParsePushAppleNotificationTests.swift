@@ -17,6 +17,11 @@ private struct NotificationTestContentState: Codable, Sendable, Equatable {
     var eventDescription: String
 }
 
+private struct NotificationTestDatedState: Codable, Sendable, Equatable {
+    var endsAt: Date
+    var status: String
+}
+
 class ParsePushAppleNotificationTests: XCTestCase, @unchecked Sendable {
 
     override func setUp() async throws {
@@ -168,5 +173,109 @@ class ParsePushAppleNotificationTests: XCTestCase, @unchecked Sendable {
         let decodedEnd = try ParseCoding.jsonDecoder().decode(ParsePushPayloadAppleLiveActivity.self, from: jsonData)
         XCTAssertEqual(decodedEnd.event, .end)
         XCTAssertEqual(decodedEnd.priority, 5)
+    }
+
+    func testLiveActivityValuesUseDefaultJSONEncoding() throws {
+        let endsAt = Date(timeIntervalSinceReferenceDate: 786000000.5)
+        let contentState = NotificationTestDatedState(endsAt: endsAt, status: "halftime")
+        var payload = ParsePushPayloadAppleLiveActivity()
+            .setContentState(contentState)
+            .setAttributes(contentState)
+        payload.event = .start
+        let push = ParsePush(payload: payload, pushTime: endsAt)
+        let encoded = try ParseCoding.jsonEncoder().encode(push.sendCommand().body)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+
+        // The request fields keep the Parse date format.
+        let pushTime = try XCTUnwrap(json["push_time"] as? [String: Any])
+        XCTAssertEqual(pushTime["__type"] as? String, "Date")
+
+        // The Live Activity values use the default format that ActivityKit decodes.
+        let data = try XCTUnwrap(json["data"] as? [String: Any])
+        let aps = try XCTUnwrap(data["aps"] as? [String: Any])
+        for key in ["content-state", "attributes"] {
+            let value = try XCTUnwrap(aps[key] as? [String: Any])
+            XCTAssertNil(value["endsAt"] as? [String: Any])
+            XCTAssertEqual(value["endsAt"] as? Double, 786000000.5)
+            let valueData = try JSONSerialization.data(withJSONObject: value)
+            let decoded = try JSONDecoder().decode(NotificationTestDatedState.self, from: valueData)
+            XCTAssertEqual(decoded, contentState)
+        }
+    }
+
+    func testLiveActivityGettersAfterDecoding() throws {
+        let endsAt = Date(timeIntervalSinceReferenceDate: 786000000.5)
+        let contentState = NotificationTestDatedState(endsAt: endsAt, status: "final")
+        let attributes = NotificationTestContentState(currentHealthLevel: 0.5, eventDescription: "start")
+        var payload = ParsePushPayloadAppleLiveActivity()
+            .setContentState(contentState)
+            .setAttributes(attributes)
+        payload.event = .end
+
+        // The format sent by `ParsePush` and stored by Parse Server in `_PushStatus`.
+        let notification = ParsePushAppleNotification(payload: payload)
+        let encoded = try ParseCoding.jsonEncoder().encode(notification)
+        let decoded = try ParseCoding.jsonDecoder().decode(ParsePushPayloadAppleLiveActivity.self, from: encoded)
+        let decodedContentState: NotificationTestDatedState = try decoded.getContentState()
+        XCTAssertEqual(decodedContentState, contentState)
+        let decodedAttributes: NotificationTestContentState = try decoded.getAttributes()
+        XCTAssertEqual(decodedAttributes, attributes)
+        XCTAssertEqual(decoded, payload)
+        XCTAssertThrowsError(try decoded.getAttributes() as String)
+        XCTAssertThrowsError(try decoded.getContentState() as NotificationTestContentState)
+        XCTAssertThrowsError(try ParsePushPayloadAppleLiveActivity().getContentState() as NotificationTestDatedState)
+        XCTAssertThrowsError(try ParsePushPayloadAppleLiveActivity().getAttributes() as NotificationTestDatedState)
+    }
+
+    func testParsePushEncodesApplePayloadAsSent() throws {
+        var applePayload = ParsePushPayloadApple(body: "Hello from ParseSwift!")
+        applePayload.topic = "com.parse.example"
+        applePayload.priority = 10
+        let push = ParsePush(payload: applePayload, expirationInterval: 7)
+        let sentBody = try ParseCoding.jsonEncoder().encode(push.sendCommand().body)
+        let encodedPush = try ParseCoding.jsonEncoder().encode(push)
+        XCTAssertEqual(encodedPush, sentBody)
+        XCTAssertEqual(push.description, String(decoding: sentBody, as: UTF8.self))
+
+        let decoded = try ParseCoding.jsonDecoder().decode(ParsePush<ParsePushPayloadApple>.self, from: encodedPush)
+        XCTAssertEqual(decoded.payload, applePayload)
+        XCTAssertEqual(decoded.expirationInterval, 7)
+    }
+
+    func testDecodeAnyPayloadBroadcastFieldsAndFilterCriteria() throws {
+        let id = UUID()
+        let requestId = UUID()
+        var applePayload = ParsePushPayloadApple(body: "hello")
+        applePayload.id = id
+        applePayload.requestId = requestId
+        applePayload.channelId = "channel"
+        applePayload.filterCriteria = "myFocus"
+        let notification = ParsePushAppleNotification(payload: applePayload)
+        let encoded = try ParseCoding.jsonEncoder().encode(notification)
+        let decodedAny = try ParseCoding.jsonDecoder().decode(ParsePushPayloadAny.self, from: encoded)
+        XCTAssertEqual(decodedAny.id, id)
+        XCTAssertEqual(decodedAny.requestId, requestId)
+        XCTAssertEqual(decodedAny.channelId, "channel")
+        XCTAssertEqual(decodedAny.filterCriteria, "myFocus")
+        XCTAssertEqual(decodedAny.convertToApple(), applePayload)
+
+        // The flat format keeps the header fields at the top level.
+        let encodedAny = try ParseCoding.jsonEncoder().encode(decodedAny)
+        let decodedFlat = try ParseCoding.jsonDecoder().decode(ParsePushPayloadAny.self, from: encodedAny)
+        XCTAssertEqual(decodedFlat.id, id)
+        XCTAssertEqual(decodedFlat.requestId, requestId)
+        XCTAssertEqual(decodedFlat.channelId, "channel")
+        XCTAssertEqual(decodedFlat.filterCriteria, "myFocus")
+
+        // Custom data that uses the same keys in another format does not fail decoding.
+        guard let customData = "{\"id\":5,\"requestId\":\"custom\",\"channelId\":[1],\"alert\":\"hi\"}".data(using: .utf8) else {
+            XCTFail("Should have unwrapped")
+            return
+        }
+        let decodedCustom = try ParseCoding.jsonDecoder().decode(ParsePushPayloadAny.self, from: customData)
+        XCTAssertNil(decodedCustom.id)
+        XCTAssertNil(decodedCustom.requestId)
+        XCTAssertNil(decodedCustom.channelId)
+        XCTAssertEqual(decodedCustom.alert?.body, "hi")
     }
 }
