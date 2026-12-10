@@ -21,6 +21,9 @@ import Foundation
  The payload sets `pushType` to `liveactivity`, so the adapter adds `.push-type.liveactivity` to the
  `appIdentifier` of each installation when `topic` is `nil`. It also sets `priority` to 5. Without a
  priority, node-apn sends 10, and the system limits how many priority 10 updates an app receives.
+
+ The payload has no `badge` or `sound`. A Live Activity push does not badge the app icon, and Apple
+ places the sound of a Live Activity alert inside `alert`, which `ParsePushAppleAlert` does not support yet.
  */
 public struct ParsePushPayloadAppleLiveActivity: ParsePushApplePayload {
 
@@ -102,8 +105,22 @@ public struct ParsePushPayloadAppleLiveActivity: ParsePushApplePayload {
      */
     public var filterCriteria: String?
 
-    var badge: AnyCodable?
-    var sound: AnyCodable?
+    /**
+     Set to 1 to have the system create a push token for the Live Activity that this push starts.
+     The app receives the token from the activity's `pushTokenUpdates`, and you send the activity's
+     updates to it. Encoded as `input-push-token`.
+     - note: Only used when the `event` is `start`. Supported on iOS 18 and iPadOS 18 or later.
+     */
+    public var inputPushToken: Int?
+
+    /**
+     The ID of a broadcast channel. The Live Activity that this push starts listens for updates on
+     the channel, so you send its updates with `channelId`. Encoded as `input-push-channel`.
+     - note: Only used when the `event` is `start`. Supported on iOS 18 and iPadOS 18 or later.
+     Create the channel before you send the push. On earlier versions, the Live Activity does not start.
+     */
+    public var inputPushChannel: String?
+
     var contentState: AnyCodable?
     var attributes: AnyCodable?
 
@@ -120,7 +137,9 @@ public struct ParsePushPayloadAppleLiveActivity: ParsePushApplePayload {
         case dismissalDate = "dismissal-date"
         case attributesType = "attributes-type"
         case filterCriteria = "filter-criteria"
-        case category, sound, badge, alert, event, timestamp, attributes
+        case inputPushToken = "input-push-token"
+        case inputPushChannel = "input-push-channel"
+        case category, alert, event, timestamp, attributes
     }
 
     /// The lowest Live Activity priority, used by default.
@@ -169,8 +188,6 @@ public struct ParsePushPayloadAppleLiveActivity: ParsePushApplePayload {
         mutableContent = try values.decodeIfPresent(Int.self, forKey: .mutableContent)
         contentAvailable = try values.decodeIfPresent(Int.self, forKey: .contentAvailable)
         category = try values.decodeIfPresent(String.self, forKey: .category)
-        sound = try values.decodeIfPresent(AnyCodable.self, forKey: .sound)
-        badge = try values.decodeIfPresent(AnyCodable.self, forKey: .badge)
         threadId = try values.decodeIfPresent(String.self, forKey: .threadId)
         event = try values.decodeIfPresent(Event.self, forKey: .event)
         timestamp = try values.decodeIfPresent(Int.self, forKey: .timestamp)
@@ -180,6 +197,8 @@ public struct ParsePushPayloadAppleLiveActivity: ParsePushApplePayload {
         contentState = try values.decodeIfPresent(AnyCodable.self, forKey: .contentState)
         attributes = try values.decodeIfPresent(AnyCodable.self, forKey: .attributes)
         filterCriteria = try values.decodeIfPresent(String.self, forKey: .filterCriteria)
+        inputPushToken = try values.decodeIfPresent(Int.self, forKey: .inputPushToken)
+        inputPushChannel = try values.decodeIfPresent(String.self, forKey: .inputPushChannel)
         interruptionLevel = try values.decodeIfPresent(String.self, forKey: .interruptionLevel)
         urlArgs = try values.decodeIfPresent([String].self, forKey: .urlArgs)
     }

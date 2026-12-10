@@ -23,6 +23,9 @@ var startPayload = ParsePushPayloadAppleLiveActivity(event: .start)
 // The name of your ActivityAttributes type, not of its ContentState
 startPayload.attributesType = "GameAttributes"
 startPayload.alert = ParsePushAppleAlert(body: "The game has started!")
+// iOS 18 and later: ask the system for a push token for the new Live Activity.
+// The app receives it from pushTokenUpdates and saves it for updates.
+startPayload.inputPushToken = 1
 
 let startPush = ParsePush(payload: startPayload, query: startQuery)
 

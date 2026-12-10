@@ -182,6 +182,15 @@ startAlert.title = "Lions vs Tigers"
 startPayload.alert = startAlert
 
 /*:
+ On iOS 18 and later, set `inputPushToken` to 1 so the system creates a push token
+ for the Live Activity that this push starts. The app receives it from
+ `pushTokenUpdates`, and you use it below to update and end the Live Activity.
+ To have the Live Activity listen on a broadcast channel instead, set
+ `inputPushChannel` to the channel ID.
+ */
+startPayload.inputPushToken = 1
+
+/*:
  Leave `topic` empty. The payload's `pushType` is `liveactivity`, so the adapter
  sends to your bundle identifier with the `.push-type.liveactivity` suffix.
  */
