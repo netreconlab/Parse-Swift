@@ -152,10 +152,21 @@ liveActivityPayload.event = .update
 liveActivityPayload.timestamp = Int(Date().timeIntervalSince1970)
 
 /*:
+ A Live Activity has its own push token, which is not the device token your app
+ registers for regular notifications. The parse-server-push-adapter sends to the
+ `deviceToken` of every installation the query matches, so the app has to save the
+ activity's push token where your query can find it. In this example, when the app
+ receives a token from `Activity.pushTokenUpdates`, it saves an installation with
+ that token as its `deviceToken`, its bundle identifier as `appIdentifier`, `ios` as
+ `deviceType`, and a custom `liveActivityId` key that identifies the activity.
+ To start a Live Activity, save the token from `Activity.pushToStartTokenUpdates`
+ the same way.
+
  Leave `topic` empty so the parse-server-push-adapter can add the
  `.push-type.liveactivity` suffix to your app identifier.
  */
-let liveActivityPush = ParsePush(payload: liveActivityPayload, query: installationQuery)
+let liveActivityQuery = Installation.query("liveActivityId" == "game-123")
+let liveActivityPush = ParsePush(payload: liveActivityPayload, query: liveActivityQuery)
 
 //: You can send the push notification whenever you are ready.
 liveActivityPush.send { result in
