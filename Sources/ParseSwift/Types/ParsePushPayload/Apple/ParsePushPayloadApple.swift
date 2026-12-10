@@ -90,6 +90,10 @@ public struct ParsePushPayloadApple: ParsePushApplePayload {
             return
         }
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        // Earlier versions of the SDK sent a flat format that used other names for some
+        // `aps` keys and kept the header fields in the payload. That format can still be
+        // in the `payload` of older `ParsePushStatus` objects, so fall back to those keys.
+        let legacyValues = try decoder.container(keyedBy: LegacyCodingKeys.self)
         do {
             alert = try values.decode(ParsePushAppleAlert.self, forKey: .alert)
         } catch {
@@ -99,15 +103,39 @@ public struct ParsePushPayloadApple: ParsePushApplePayload {
         }
         relevanceScore = try values.decodeIfPresent(Double.self, forKey: .relevanceScore)
         targetContentId = try values.decodeIfPresent(String.self, forKey: .targetContentId)
+            ?? legacyValues.decodeIfPresent(String.self, forKey: .targetContentId)
         mutableContent = try values.decodeIfPresent(Int.self, forKey: .mutableContent)
         contentAvailable = try values.decodeIfPresent(Int.self, forKey: .contentAvailable)
         category = try values.decodeIfPresent(String.self, forKey: .category)
         sound = try values.decodeIfPresent(AnyCodable.self, forKey: .sound)
         badge = try values.decodeIfPresent(AnyCodable.self, forKey: .badge)
         threadId = try values.decodeIfPresent(String.self, forKey: .threadId)
+            ?? legacyValues.decodeIfPresent(String.self, forKey: .threadId)
         interruptionLevel = try values.decodeIfPresent(String.self, forKey: .interruptionLevel)
+            ?? legacyValues.decodeIfPresent(String.self, forKey: .interruptionLevel)
         urlArgs = try values.decodeIfPresent([String].self, forKey: .urlArgs)
+            ?? legacyValues.decodeIfPresent([String].self, forKey: .urlArgs)
         filterCriteria = try values.decodeIfPresent(String.self, forKey: .filterCriteria)
+        try decodeLegacyHeaders(legacyValues)
+    }
+
+    /// The keys of the flat format sent by earlier versions of the SDK that differ from `CodingKeys`.
+    enum LegacyCodingKeys: String, CodingKey {
+        case targetContentId = "targetContentIdentifier"
+        case pushType = "push_type"
+        case collapseId = "collapse_id"
+        case threadId, interruptionLevel, urlArgs, priority, topic
+    }
+
+    /// Read the header fields that the flat format of earlier versions kept in the payload.
+    /// A missing `push_type` keeps the default `pushType`.
+    mutating func decodeLegacyHeaders(_ values: KeyedDecodingContainer<LegacyCodingKeys>) throws {
+        priority = try values.decodeIfPresent(Int.self, forKey: .priority)
+        topic = try values.decodeIfPresent(String.self, forKey: .topic)
+        collapseId = try values.decodeIfPresent(String.self, forKey: .collapseId)
+        if let legacyPushType = try values.decodeIfPresent(PushType.self, forKey: .pushType) {
+            pushType = legacyPushType
+        }
     }
 }
 

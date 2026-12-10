@@ -86,6 +86,60 @@ class ParsePushAppleNotificationTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(decoded.pushType, .alert)
     }
 
+    func testDecodeApplePayloadFromLegacyFlatFormat() throws {
+        // The flat format sent by earlier versions of the SDK, which can still be
+        // stored in the `payload` of older `_PushStatus` objects.
+        guard let jsonData = "{\"alert\":{\"body\":\"pull up\"},\"badge\":1,\"collapse_id\":\"nope\",\"content-available\":1,\"interruptionLevel\":\"yolo\",\"mutable-content\":1,\"priority\":6,\"push_type\":\"background\",\"relevance-score\":2,\"sound\":\"wow\",\"targetContentIdentifier\":\"press\",\"threadId\":\"yep\",\"topic\":\"naw\",\"urlArgs\":[\"help\"]}".data(using: .utf8) else {
+            XCTFail("Should have unwrapped")
+            return
+        }
+        var expected = ParsePushPayloadApple(body: "pull up")
+            .setBadge(1)
+            .setSound("wow")
+        expected.collapseId = "nope"
+        expected.contentAvailable = 1
+        expected.interruptionLevel = "yolo"
+        expected.mutableContent = 1
+        expected.priority = 6
+        expected.pushType = .background
+        expected.relevanceScore = 2.0
+        expected.targetContentId = "press"
+        expected.threadId = "yep"
+        expected.topic = "naw"
+        expected.urlArgs = ["help"]
+        let decoded = try ParseCoding.jsonDecoder().decode(ParsePushPayloadApple.self, from: jsonData)
+        XCTAssertEqual(decoded, expected)
+        // Both decoders read the legacy format the same way.
+        let decodedAny = try ParseCoding.jsonDecoder().decode(ParsePushPayloadAny.self, from: jsonData).convertToApple()
+        XCTAssertEqual(decoded, decodedAny)
+    }
+
+    func testDecodeApplePayloadFromLegacyFlatFormatKeepsDefaults() throws {
+        // Without `push_type`, the default push type is kept.
+        guard let jsonData = "{\"alert\":{\"body\":\"pull up\"},\"threadId\":\"yep\"}".data(using: .utf8) else {
+            XCTFail("Should have unwrapped")
+            return
+        }
+        let decoded = try ParseCoding.jsonDecoder().decode(ParsePushPayloadApple.self, from: jsonData)
+        XCTAssertEqual(decoded.pushType, .alert)
+        XCTAssertEqual(decoded.threadId, "yep")
+        XCTAssertNil(decoded.priority)
+        XCTAssertNil(decoded.topic)
+        XCTAssertNil(decoded.collapseId)
+    }
+
+    func testDecodeApplePayloadPrefersCurrentKeysOverLegacyKeys() throws {
+        guard let jsonData = "{\"thread-id\":\"new\",\"threadId\":\"old\",\"target-content-id\":\"new\",\"targetContentIdentifier\":\"old\",\"interruption-level\":\"new\",\"interruptionLevel\":\"old\",\"url-args\":[\"new\"],\"urlArgs\":[\"old\"]}".data(using: .utf8) else {
+            XCTFail("Should have unwrapped")
+            return
+        }
+        let decoded = try ParseCoding.jsonDecoder().decode(ParsePushPayloadApple.self, from: jsonData)
+        XCTAssertEqual(decoded.threadId, "new")
+        XCTAssertEqual(decoded.targetContentId, "new")
+        XCTAssertEqual(decoded.interruptionLevel, "new")
+        XCTAssertEqual(decoded.urlArgs, ["new"])
+    }
+
     func testDecodeLiveActivityFromNotification() throws {
         var payload = ParsePushPayloadAppleLiveActivity()
             .setContentState(NotificationTestContentState(currentHealthLevel: 1.0, eventDescription: "hi"))
