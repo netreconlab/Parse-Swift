@@ -237,6 +237,7 @@ public class ParseLiveQuery: NSObject, @unchecked Sendable { // swiftlint:disabl
 
 	/// Updates the count of attempts. If it passes `liveQueryMaxConnectionAttempts`,
 	/// reports the error and closes the client, unless a new run has started by then.
+	/// A limit of 0 or less means no limit.
 	/// The delegate is called after the lock is released, so it may call back into the client.
 	/// - parameter expectedRun: If it is given and a new run of attempts has started since,
 	/// nothing is changed. The run is checked in the same locked step as the update.
@@ -250,7 +251,9 @@ public class ParseLiveQuery: NSObject, @unchecked Sendable { // swiftlint:disabl
 			return nil
 		}
 		_attempts = update(_attempts)
-		let isLimitReached = _attempts >= Parse.configuration.liveQueryMaxConnectionAttempts + 1 &&
+		let maxAttempts = Parse.configuration.liveQueryMaxConnectionAttempts
+		let isLimitReached = maxAttempts > 0 &&
+			_attempts >= maxAttempts + 1 &&
 			!Parse.configuration.isTestingLiveQueryDontCloseSocket
 		let run = _run
 		otherLock.unlock()
@@ -283,6 +286,24 @@ Not attempting to open ParseLiveQuery socket anymore
 		_isDisconnectedByUser = false
 		_attempts = 1
 		_run += 1
+	}
+
+	/// Starts a new run like `startNewRun()`, but only if `task` is still the current task
+	/// and the user has not closed the client. Both are checked in the same locked step, so a
+	/// `close()` that has marked the client but not yet swapped the task is not undone.
+	/// - returns: **true** if a new run started.
+	private func startNewRun(ifCurrent task: URLSessionWebSocketTask) -> Bool {
+		taskLock.lock()
+		defer { taskLock.unlock() }
+		otherLock.lock()
+		defer { otherLock.unlock() }
+		guard _task === task,
+			  !_isDisconnectedByUser else {
+			return false
+		}
+		_attempts = 1
+		_run += 1
+		return true
 	}
 
 	/// Marks the client as closed by the user if `task` is still the current task.
@@ -399,8 +420,11 @@ Not attempting to open ParseLiveQuery socket anymore
 		if isDefault {
 			Self.defaultClient = self
 		}
+		// Bound to this task and run: if `close()`, `open()` or `reconnect()` gets there
+		// first, the first attempt is theirs and this resume does nothing.
+		let resume = makeBackoffRetry()
 		Task {
-			await self.resumeTaskIfNotClosed()
+			await resume()
 		}
     }
 
@@ -868,6 +892,19 @@ extension ParseLiveQuery {
      */
     public func reconnect() async {
 		startNewRun()
+		await replaceTaskAndResume()
+    }
+
+	/// Moves to the URL a server redirect named, for the task that received it. Unlike
+	/// `reconnect()`, it does nothing if that task was replaced or the user closed the client.
+	func reconnect(redirectedFrom task: URLSessionWebSocketTask) async {
+		guard startNewRun(ifCurrent: task) else {
+			return
+		}
+		await replaceTaskAndResume()
+	}
+
+	private func replaceTaskAndResume() async {
 		await replaceTask()
 		// Bound to the task this call installed: it does nothing if that task was
 		// already started or replaced, so a failure handler that started it first

@@ -108,8 +108,9 @@ public struct ParseConfiguration {
 
     /// Maximum number of times in a row to try to connect to a Parse LiveQuery Server.
     /// After that many failed attempts the client closes and stays closed until
-    /// `open()` or `reconnect()` is called or a new subscription is made. Defaults to 20.
-    public internal(set) var liveQueryMaxConnectionAttempts: Int = 20
+    /// `open()` or `reconnect()` is called or a new subscription is made. Defaults to 0,
+    /// which means no limit: the client keeps retrying, waiting up to 30 seconds between attempts.
+    public internal(set) var liveQueryMaxConnectionAttempts: Int = 0
 
     /// The largest message, in bytes, that a Parse LiveQuery connection accepts from the server.
     /// A larger message fails the connection, and the event it carried is lost.
@@ -178,7 +179,8 @@ public struct ParseConfiguration {
      - parameter liveQueryConnectionAdditionalProperties: Send additional information when establishing Parse LiveQuery connections.
      - parameter liveQueryMaxConnectionAttempts: Maximum number of times in a row to try to connect to a Parse
      LiveQuery Server. After that many failed attempts the client closes and stays closed until
-     `open()` or `reconnect()` is called or a new subscription is made. Defaults to 20.
+     `open()` or `reconnect()` is called or a new subscription is made. Defaults to 0, which
+     means no limit: the client keeps retrying, waiting up to 30 seconds between attempts.
      - parameter liveQueryMaxMessageSize: The largest message, in bytes, that a Parse LiveQuery
      connection accepts from the server. A larger message fails the connection. Defaults to 16 MiB,
      which is also used if the value is zero or less.
@@ -215,7 +217,7 @@ public struct ParseConfiguration {
         usingAutomaticLogin: Bool = false,
         maxConnectionAttempts: Int = 5,
         liveQueryConnectionAdditionalProperties: Bool = true,
-        liveQueryMaxConnectionAttempts: Int = 20,
+        liveQueryMaxConnectionAttempts: Int = 0,
         liveQueryMaxMessageSize: Int = 16_777_216,
         parseFileTransfer: ParseFileTransferable? = nil,
         authentication: (@Sendable (URLAuthenticationChallenge,

@@ -66,9 +66,10 @@ extension ParseLiveQuery: LiveQuerySocketDelegate {
                 }
                 self.url = redirect.url
                 if self.status == .connected {
-                    await self.close()
-                    // Try to reconnect
-                    try? await self.resumeTask()
+                    // Move to the new URL without closing the client: `close()` would mark it
+                    // closed by the user, and the new socket would then never send `connect`.
+                    // A user's `close()` that is still running wins.
+                    await self.reconnect(redirectedFrom: task)
                 }
             }
             return
