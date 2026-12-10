@@ -13,12 +13,6 @@ on:
   pull_request_target:
     types: [labeled]
 
-# A new push or a new `relay-review` label replaces the review in progress.
-# Any other label gets a group of its own, so it cancels nothing.
-concurrency:
-  group: relay-review-${{ github.event.pull_request.number }}${{ github.event_name == 'pull_request_target' && github.event.label.name != 'relay-review' && format('-ignored-{0}', github.run_id) || '' }}
-  cancel-in-progress: true
-
 jobs:
   # Adding a label takes only triage access, which is below write. Before any
   # Relay credential exists, check with the default read-only token that the
@@ -67,6 +61,14 @@ jobs:
         needs.gate.outputs.allowed == 'true' &&
         (github.event.pull_request.head.repo.full_name == github.repository ||
          vars.RELAY_ALLOW_FORK_REVIEW == 'true')))
+    # A new push or a new `relay-review` label replaces the review in
+    # progress. This sits on the job, not the workflow, so only runs that
+    # will actually review can cancel one. Runs that skip this job (drafts,
+    # fork pushes, other labels, labels from people without write access)
+    # cancel nothing.
+    concurrency:
+      group: relay-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -173,7 +175,7 @@ jobs:
           echo "RELAY_HOME=$RELAY_HOME" >> "$GITHUB_ENV"
           export RELAY_HOME
           rm -rf "$RELAY_HOME" && mv .relay "$RELAY_HOME"
-          "$RELAY_HOME/scripts/review.sh" pre
+          bash "$RELAY_HOME/scripts/review.sh" pre
 
       # continue-on-error so the outcome comment is always posted; the last
       # step re-fails the job if the review failed.
@@ -203,4 +205,4 @@ jobs:
           REVIEW_OUTCOME: ${{ steps.review.outcome }}
           RELAY_REVIEW_VERDICT: ${{ vars.RELAY_REVIEW_VERDICT }}
         # Exits non-zero when the review failed, which fails the job.
-        run: '"$RELAY_HOME/scripts/review.sh" post'
+        run: bash "$RELAY_HOME/scripts/review.sh" post
