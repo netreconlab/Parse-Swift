@@ -54,7 +54,26 @@ promise to the developers who adopt it, not a current state of affairs.
   request and fills in defaults such as the `alert` push type and the topic
   suffix. `@parse/node-apn` sets the rest, such as a priority of 10. Read those
   sources before changing how a push is encoded, and state the minimum adapter
-  and Parse Server versions a change needs.
+  and Parse Server versions a change needs. Three sources read
+  what the SDK sends:
+  - Parse Server reads some fields of `data` itself. `PushController` reads
+    `data.badge` to update the installations, and `PushWorker` replaces an
+    `Increment` badge with each installation's own count.
+  - `parse-server-push-adapter` (`src/APNS.js`) turns `data` into an APNs
+    request. It reads `data.aps` and the header fields, defaults the push
+    type to `alert`, and adds the topic suffix for the push type (for
+    example `.push-type.liveactivity`). It reads the header fields under
+    their camelCase names (`pushType`, `collapseId`, `expiry`, `topic`) only
+    from version 6.9.1; earlier versions read only the snake_case names
+    (`push_type`, `collapse_id`, `expiration_time`). Parse Server 8.0.0
+    shipped with adapter 6.10.0; check the `package.json` of the Parse
+    Server version you target.
+  - `@parse/node-apn` sets the remaining defaults, such as a priority of 10.
+    It does not fill in Live Activity fields such as `event` or `timestamp`;
+    the payload must carry them.
+
+  Read those sources before changing how a push is encoded, and state in the
+  pull request the minimum adapter and Parse Server versions the change needs.
 - **Storage** is the Keychain on Apple platforms and an in-memory or
   developer-supplied store elsewhere (`Sources/ParseSwift/Storage`).
 - **LiveQuery** uses `URLSessionWebSocketTask` (`Sources/ParseSwift/LiveQuery`).
@@ -136,18 +155,23 @@ xcodebuild -workspace Parse.xcworkspace -scheme ParseSwift -destination 'platfor
 (CONTRIBUTING.md, "Swift Playgrounds"). Keep every page runnable that way.
 
 - A page runs from top to bottom against the server configured in
-  `ParseSwift.playground/Sources/Common.swift`. The reader steps through it and
-  lets each task finish before the next, so a later step can use a value that an
-  earlier callback stored.
-- Pages use the completion-handler forms of the API, not async/await, so they
-  run in that order. Only `initializeParse()` runs in a `Task`. Write new pages
-  the same way.
-- The playground targets macOS. Code that needs an iOS-only framework, such as
-  ActivityKit, goes in the page's markup as text, not in code.
-- Server-side pages say they need the primary key. Keys, tokens, and bundle
-  identifiers are placeholders that the reader replaces.
-- A new page gets the next number, `[Previous](@previous)` and `[Next](@next)`
-  links, and an entry in `ParseSwift.playground/contents.xcplayground`.
+  `ParseSwift.playground/Sources/Common.swift`. The reader steps through it
+  and lets each step finish before the next, so a later step can use a value
+  that an earlier callback stored.
+- Every page starts by calling `initializeParse()` in a `Task`.
+- Steps that depend on an earlier step use the completion-handler form, so
+  they run in the order written. To show the async/await form, put it in a
+  self-contained `Task` block: steps that depend on each other `await` inside
+  that block, and top-level code does not read a value set inside it.
+  LiveQuery pages are async/await only, like the LiveQuery API.
+- The playground targets macOS. Code that needs an iOS-only framework, such
+  as ActivityKit, goes in the page's markup as text, not in code.
+- Server-side pages say at the top that they need the primary key. Keys,
+  tokens, URLs, and bundle identifiers are placeholders that the reader
+  replaces (`api.example.com`, not a real host).
+- A new page gets the next number, `[Previous](@previous)` and
+  `[Next](@next)` links, and an entry in
+  `ParseSwift.playground/contents.xcplayground`.
 - Relay does not run playgrounds. A pull request that adds or changes a page
   says that it was not run.
 
