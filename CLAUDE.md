@@ -91,8 +91,13 @@ Code that compiles in Xcode can still break Linux, Android, or Windows.
 - **CI builds and tests every pull request** (`.github/workflows/ci.yml`):
   Xcode builds for iOS, tvOS, watchOS, macOS, and visionOS; `swift test` on
   macOS, Linux, and Windows; an Android build; a documentation build; and
-  CocoaPods lint. Relay never builds the project or runs its tests; CI
-  is the source of truth for both.
+  CocoaPods lint. CI is the source of truth for whether a change builds
+  and passes.
+- **Relay does not build the project or run its tests,** in a review or in a
+  task. This is deliberate: no single machine covers all the platforms
+  above, and CI does. When Relay writes code, it opens the pull request, lets
+  CI check it, and states in the description what it did not verify itself.
+  The commands at the end of this section are for people working locally.
 - **Test framework:** XCTest, in `Tests/ParseSwiftTests`. Follow the existing
   file naming: `<Type>Tests.swift`, `<Type>AsyncTests.swift`,
   `<Type>CombineTests.swift`.
@@ -105,7 +110,7 @@ Code that compiles in Xcode can still break Linux, Android, or Windows.
 - **SwiftLint** uses `.swiftlint.yml`. Do not disable or weaken a rule to get
   a change through.
 
-To run locally:
+For people working locally:
 
 ```bash
 swift test
@@ -202,6 +207,10 @@ Relay is this organization's AI reviewer and engineer.
 - **Roles.** `/relay as <role>: <task>` picks a role; `engineer` is the
   default.
 - **Design docs** for approved work live in `docs/design/`.
+- **Action versions.** The workflows use major-version tags (`@v7`, `@v3`,
+  `@v1`) for actions published by GitHub and Anthropic, on purpose, so
+  patches arrive without a pull request. Do not suggest pinning these to
+  commit SHAs. An action from any other publisher should be pinned.
 
 When reviewing, do not create or modify files, including `CHANGELOG.md`;
 suggest the entry to the author instead.
