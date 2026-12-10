@@ -42,6 +42,7 @@
 		701D88EE2A0C251A00A12093 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 701D88ED2A0C251A00A12093 /* Preview Assets.xcassets */; };
 		70212D132854C82B00386163 /* ParsePushFirebaseNotification.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70212D122854C82B00386163 /* ParsePushFirebaseNotification.swift */; };
 		70212D2B2855266400386163 /* ParsePushPayloadAppleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70212D262855260F00386163 /* ParsePushPayloadAppleTests.swift */; };
+		E21F6DFFA00ABACB93966151 /* ParsePushAppleNotificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D4A3A8FAF11A6A1BC110BE8 /* ParsePushAppleNotificationTests.swift */; };
 		70212D2C2855266400386163 /* ParsePushTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70212D172855256F00386163 /* ParsePushTests.swift */; };
 		70212D2D2855266400386163 /* ParsePushAsyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70212D1C2855259100386163 /* ParsePushAsyncTests.swift */; };
 		70212D2E2855266400386163 /* ParsePushCombineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70212D21285525A600386163 /* ParsePushCombineTests.swift */; };
@@ -401,6 +402,7 @@
 		70212D1C2855259100386163 /* ParsePushAsyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParsePushAsyncTests.swift; sourceTree = "<group>"; };
 		70212D21285525A600386163 /* ParsePushCombineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParsePushCombineTests.swift; sourceTree = "<group>"; };
 		70212D262855260F00386163 /* ParsePushPayloadAppleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParsePushPayloadAppleTests.swift; sourceTree = "<group>"; };
+		8D4A3A8FAF11A6A1BC110BE8 /* ParsePushAppleNotificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParsePushAppleNotificationTests.swift; sourceTree = "<group>"; };
 		7023800E2747FCCD00EFC443 /* ExtensionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionsTests.swift; sourceTree = "<group>"; };
 		7028373326BD8883007688C9 /* ParseObject+async.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ParseObject+async.swift"; sourceTree = "<group>"; };
 		7028373826BD8C89007688C9 /* ParseUser+async.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ParseUser+async.swift"; sourceTree = "<group>"; };
@@ -833,6 +835,7 @@
 				70212D21285525A600386163 /* ParsePushCombineTests.swift */,
 				70385E67285640A30084D306 /* ParsePushPayloadAnyTests.swift */,
 				70212D262855260F00386163 /* ParsePushPayloadAppleTests.swift */,
+				8D4A3A8FAF11A6A1BC110BE8 /* ParsePushAppleNotificationTests.swift */,
 				70385E6328563FD10084D306 /* ParsePushPayloadFirebaseTests.swift */,
 				70212D172855256F00386163 /* ParsePushTests.swift */,
 				917BA4252703DB4600F8D747 /* ParseQueryAsyncTests.swift */,
@@ -1786,6 +1789,7 @@
 				70F03A622780EADD00E5AFB4 /* ParseLinkedInCombineTests.swift in Sources */,
 				89899D9F26045998002E2043 /* ParseTwitterCombineTests.swift in Sources */,
 				70212D2B2855266400386163 /* ParsePushPayloadAppleTests.swift in Sources */,
+				E21F6DFFA00ABACB93966151 /* ParsePushAppleNotificationTests.swift in Sources */,
 				7030E08729BBAF650021970D /* ParseConfigCodableTests.swift in Sources */,
 				917BA43A2703E6D800F8D747 /* ParseServerAsyncTests.swift in Sources */,
 				917BA4462703EEA700F8D747 /* ParseAnonymousAsyncTests.swift in Sources */,

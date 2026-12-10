@@ -89,6 +89,11 @@ internal struct ParsePushStatusResponse: ParseObject {
     }
 }
 
+private struct PushTestContentState: Codable, Sendable, Equatable {
+    var score: Int
+    var status: String
+}
+
 class ParsePushTests: XCTestCase, @unchecked Sendable {
 
     struct Installation: ParseInstallation {
@@ -191,5 +196,135 @@ class ParsePushTests: XCTestCase, @unchecked Sendable {
         XCTAssertLessThan(pushDate.timeIntervalSince(currentDate), 1)
         push.expirationTime = nil
         XCTAssertNil(push.expirationDate)
+    }
+
+    func encodedSendBody<V: ParsePushPayloadable>(_ push: ParsePush<V>) throws -> String {
+        let encoded = try ParseCoding.jsonEncoder().encode(push.sendCommand().body)
+        return String(decoding: encoded, as: UTF8.self)
+    }
+
+    func encodedSendData<V: ParsePushPayloadable>(_ push: ParsePush<V>) throws -> [String: Any] {
+        let encoded = try ParseCoding.jsonEncoder().encode(push.sendCommand().body)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        return try XCTUnwrap(json["data"] as? [String: Any])
+    }
+
+    func testSendCommandWrapsApplePayload() throws {
+        var applePayload = ParsePushPayloadApple(body: "Hello from ParseSwift!")
+            .setBadge(1)
+        applePayload.topic = "com.parse.example"
+        applePayload.collapseId = "hello"
+        applePayload.priority = 10
+        let installationQuery = Installation.query(isNotNull(key: "objectId"))
+        let push = ParsePush(payload: applePayload, query: installationQuery)
+        XCTAssertEqual(try encodedSendBody(push),
+                       // swiftlint:disable:next line_length
+                       "{\"data\":{\"aps\":{\"alert\":{\"body\":\"Hello from ParseSwift!\"},\"badge\":1},\"collapseId\":\"hello\",\"priority\":10,\"pushType\":\"alert\",\"topic\":\"com.parse.example\"},\"where\":{\"objectId\":{\"$ne\":null}}}")
+    }
+
+    func testSendCommandWrapsApplePayloadWithDefaults() throws {
+        let applePayload = ParsePushPayloadApple(body: "Hello from ParseSwift!")
+        let push = ParsePush(payload: applePayload, expirationInterval: 7)
+        XCTAssertEqual(try encodedSendBody(push),
+                       // swiftlint:disable:next line_length
+                       "{\"data\":{\"aps\":{\"alert\":{\"body\":\"Hello from ParseSwift!\"}},\"pushType\":\"alert\"},\"expiration_interval\":7}")
+    }
+
+    func testSendCommandWrapsAppleBroadcastHeaders() throws {
+        let id = UUID()
+        let requestId = UUID()
+        var applePayload = ParsePushPayloadApple(body: "Hello from ParseSwift!")
+        applePayload.id = id
+        applePayload.requestId = requestId
+        applePayload.channelId = "dHN0LXNyY2gtY2hubA=="
+        let push = ParsePush(payload: applePayload)
+        let data = try encodedSendData(push)
+        XCTAssertEqual(data["id"] as? String, id.uuidString)
+        XCTAssertEqual(data["requestId"] as? String, requestId.uuidString)
+        XCTAssertEqual(data["channelId"] as? String, "dHN0LXNyY2gtY2hubA==")
+        XCTAssertEqual(data["pushType"] as? String, "alert")
+        let aps = try XCTUnwrap(data["aps"] as? [String: Any])
+        XCTAssertNil(aps["id"])
+        XCTAssertNil(aps["requestId"])
+        XCTAssertNil(aps["channelId"])
+        XCTAssertNil(aps["pushType"])
+    }
+
+    func testSendCommandWrapsLiveActivityUpdate() throws {
+        let contentState = PushTestContentState(score: 3, status: "halftime")
+        var payload = ParsePushPayloadAppleLiveActivity()
+            .setContentState(contentState)
+        payload.event = .update
+        payload.timestamp = 1685952000
+        var push = ParsePush(payload: payload)
+        push.channels = ["scores"]
+        XCTAssertEqual(try encodedSendBody(push),
+                       // swiftlint:disable:next line_length
+                       "{\"channels\":[\"scores\"],\"data\":{\"aps\":{\"content-state\":{\"score\":3,\"status\":\"halftime\"},\"event\":\"update\",\"timestamp\":1685952000},\"priority\":5,\"pushType\":\"liveactivity\"}}")
+    }
+
+    func testSendCommandWrapsLiveActivityStart() throws {
+        let attributes = PushTestContentState(score: 0, status: "kickoff")
+        var payload = ParsePushPayloadAppleLiveActivity(body: "The game started")
+            .setAttributes(attributes)
+            .setContentState(attributes)
+        payload.event = .start
+        payload.attributesType = "GameAttributes"
+        payload.timestamp = 1685952000
+        payload.priority = 10
+        let push = ParsePush(payload: payload)
+        let data = try encodedSendData(push)
+        XCTAssertEqual(data["pushType"] as? String, "liveactivity")
+        XCTAssertEqual(data["priority"] as? Int, 10)
+        XCTAssertNil(data["topic"])
+        let aps = try XCTUnwrap(data["aps"] as? [String: Any])
+        XCTAssertEqual(aps["event"] as? String, "start")
+        XCTAssertEqual(aps["attributes-type"] as? String, "GameAttributes")
+        XCTAssertEqual(aps["timestamp"] as? Int, 1685952000)
+        let encodedAttributes = try XCTUnwrap(aps["attributes"] as? [String: Any])
+        XCTAssertEqual(encodedAttributes["status"] as? String, "kickoff")
+        let encodedContentState = try XCTUnwrap(aps["content-state"] as? [String: Any])
+        XCTAssertEqual(encodedContentState["score"] as? Int, 0)
+        let alert = try XCTUnwrap(aps["alert"] as? [String: Any])
+        XCTAssertEqual(alert["body"] as? String, "The game started")
+        XCTAssertNil(aps["priority"])
+        XCTAssertNil(aps["pushType"])
+    }
+
+    func testSendCommandWrapsLiveActivityEnd() throws {
+        var payload = ParsePushPayloadAppleLiveActivity()
+            .setContentState(PushTestContentState(score: 7, status: "final"))
+        payload.event = .end
+        payload.timestamp = 1685952000
+        payload.dismissalDate = 1685959200
+        let push = ParsePush(payload: payload)
+        let data = try encodedSendData(push)
+        XCTAssertEqual(data["pushType"] as? String, "liveactivity")
+        XCTAssertEqual(data["priority"] as? Int, 5)
+        let aps = try XCTUnwrap(data["aps"] as? [String: Any])
+        XCTAssertEqual(aps["event"] as? String, "end")
+        XCTAssertEqual(aps["dismissal-date"] as? Int, 1685959200)
+        XCTAssertNotNil(aps["content-state"])
+    }
+
+    func testSendCommandDoesNotWrapFirebasePayload() throws {
+        let fcmPayload = ParsePushPayloadFirebase(notification: .init(body: "Bye FCM"))
+        let installationQuery = Installation.query(isNotNull(key: "objectId"))
+        let push = ParsePush(payload: fcmPayload, query: installationQuery, expirationInterval: 7)
+        XCTAssertEqual(try encodedSendBody(push),
+                       // swiftlint:disable:next line_length
+                       "{\"data\":{\"notification\":{\"body\":\"Bye FCM\"}},\"expiration_interval\":7,\"where\":{\"objectId\":{\"$ne\":null}}}")
+    }
+
+    func testSendCommandDoesNotWrapAnyPayload() throws {
+        var anyPayload = ParsePushPayloadAny()
+        anyPayload.alert = ParsePushAppleAlert(body: "hello world")
+        anyPayload.pushType = .background
+        let push = ParsePush(payload: anyPayload)
+        let data = try encodedSendData(push)
+        XCTAssertNil(data["aps"])
+        XCTAssertEqual(data["pushType"] as? String, "background")
+        let alert = try XCTUnwrap(data["alert"] as? [String: Any])
+        XCTAssertEqual(alert["body"] as? String, "hello world")
     }
 }

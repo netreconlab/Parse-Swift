@@ -81,9 +81,11 @@ class ParsePushPayloadAnyTests: XCTestCase, @unchecked Sendable {
         anyPayload.relevanceScore = 2.0
         anyPayload.contentAvailable = 1
         anyPayload.mutableContent = 1
-        // `topic`, `collapseId`, `pushType`, and `priority` are notification header
-        // fields that are lifted out of the `aps` payload, so they are not encoded as
-        // part of the payload and cannot be verified through an encode/decode round-trip.
+        // Notification header fields, sent next to `aps` instead of inside it.
+        anyPayload.topic = "naw"
+        anyPayload.collapseId = "nope"
+        anyPayload.pushType = .background
+        anyPayload.priority = 6
 
         // Set Firebase
         anyPayload.notification = notification
@@ -102,6 +104,16 @@ class ParsePushPayloadAnyTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(applePayload, decoded)
         XCTAssertEqual(applePayload.description,
                        "{\"alert\":{\"action\":\"to\",\"action-loc-key\":\"icon\",\"body\":\"pull up\",\"launch-image\":\"it\",\"loc-args\":[\"mother\"],\"loc-key\":\"cousin\",\"subtitle\":\"trip\",\"subtitle-loc-args\":[\"gone\"],\"subtitle-loc-key\":\"far\",\"title\":\"you\",\"title-loc-args\":[\"arg\"],\"title-loc-key\":\"it\"},\"badge\":1,\"content-available\":1,\"interruption-level\":\"yolo\",\"mutable-content\":1,\"relevance-score\":2,\"sound\":{\"critical\":true,\"name\":\"hello\",\"volume\":7},\"target-content-id\":\"press\",\"thread-id\":\"yep\",\"url-args\":[\"help\"]}")
+
+        // Round-trip through the format that `ParsePush` sends and Parse Server stores.
+        let appleNotification = ParsePushAppleNotification(payload: applePayload)
+        let encodedNotification = try ParseCoding.jsonEncoder().encode(appleNotification)
+        let decodedAny = try ParseCoding.jsonDecoder().decode(ParsePushPayloadAny.self,
+                                                              from: encodedNotification).convertToApple()
+        XCTAssertEqual(decodedAny, applePayload)
+        let decodedApple = try ParseCoding.jsonDecoder().decode(ParsePushPayloadApple.self,
+                                                                from: encodedNotification)
+        XCTAssertEqual(decodedApple, applePayload)
 
         // Test Firebase
         let fcmPayload = anyPayload.convertToFirebase()
@@ -169,9 +181,11 @@ class ParsePushPayloadAnyTests: XCTestCase, @unchecked Sendable {
         anyPayload.relevanceScore = 2.0
         anyPayload.contentAvailable = 1
         anyPayload.mutableContent = 1
-        // `topic`, `collapseId`, `pushType`, and `priority` are notification header
-        // fields that are lifted out of the `aps` payload, so they are not encoded as
-        // part of the payload and cannot be verified through an encode/decode round-trip.
+        // Notification header fields, sent next to `aps` instead of inside it.
+        anyPayload.topic = "naw"
+        anyPayload.collapseId = "nope"
+        anyPayload.pushType = .background
+        anyPayload.priority = 6
 
         let applePayload = anyPayload.convertToApple()
         let encoded = try ParseCoding.parseEncoder().encode(applePayload)
@@ -179,11 +193,51 @@ class ParsePushPayloadAnyTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(applePayload, decoded)
         XCTAssertEqual(applePayload.description,
                        "{\"alert\":{\"action\":\"to\",\"action-loc-key\":\"icon\",\"body\":\"pull up\",\"launch-image\":\"it\",\"loc-args\":[\"mother\"],\"loc-key\":\"cousin\",\"subtitle\":\"trip\",\"subtitle-loc-args\":[\"gone\"],\"subtitle-loc-key\":\"far\",\"title\":\"you\",\"title-loc-args\":[\"arg\"],\"title-loc-key\":\"it\"},\"badge\":1,\"content-available\":1,\"interruption-level\":\"yolo\",\"mutable-content\":1,\"relevance-score\":2,\"sound\":{\"critical\":true,\"name\":\"hello\",\"volume\":7},\"target-content-id\":\"press\",\"thread-id\":\"yep\",\"url-args\":[\"help\"]}")
+        // Round-trip through the format that `ParsePush` sends and Parse Server stores.
+        let appleNotification = ParsePushAppleNotification(payload: applePayload)
+        let encodedNotification = try ParseCoding.jsonEncoder().encode(appleNotification)
+        let decodedAny = try ParseCoding.jsonDecoder().decode(ParsePushPayloadAny.self,
+                                                              from: encodedNotification).convertToApple()
+        XCTAssertEqual(decodedAny, applePayload)
+        let decodedApple = try ParseCoding.jsonDecoder().decode(ParsePushPayloadApple.self,
+                                                                from: encodedNotification)
+        XCTAssertEqual(decodedApple, applePayload)
         var applePayload2 = applePayload
         applePayload2.sound = AnyCodable("wow")
         let encodedSound = try ParseCoding.parseEncoder().encode(applePayload2)
         let decodedSound = try ParseCoding.jsonDecoder().decode(ParsePushPayloadApple.self, from: encodedSound)
         XCTAssertEqual(decodedSound, applePayload2)
+        let encodedSoundNotification = try ParseCoding.jsonEncoder().encode(
+            ParsePushAppleNotification(payload: applePayload2)
+        )
+        let decodedAnySound = try ParseCoding.jsonDecoder().decode(ParsePushPayloadAny.self,
+                                                                   from: encodedSoundNotification).convertToApple()
+        XCTAssertEqual(decodedAnySound, applePayload2)
+    }
+
+    func testDecodeLegacyFlatApplePayload() throws {
+        // The flat format sent by earlier versions of the SDK, which can still be
+        // stored in the `payload` of older `_PushStatus` objects.
+        guard let jsonData = "{\"alert\":{\"body\":\"pull up\"},\"badge\":1,\"collapse_id\":\"nope\",\"content-available\":1,\"interruptionLevel\":\"yolo\",\"mutable-content\":1,\"priority\":6,\"push_type\":\"background\",\"relevance-score\":2,\"sound\":\"wow\",\"targetContentIdentifier\":\"press\",\"threadId\":\"yep\",\"topic\":\"naw\",\"urlArgs\":[\"help\"]}".data(using: .utf8) else {
+            XCTFail("Should have unwrapped")
+            return
+        }
+        var expected = ParsePushPayloadApple(body: "pull up")
+            .setBadge(1)
+            .setSound("wow")
+        expected.collapseId = "nope"
+        expected.contentAvailable = 1
+        expected.interruptionLevel = "yolo"
+        expected.mutableContent = 1
+        expected.priority = 6
+        expected.pushType = .background
+        expected.relevanceScore = 2.0
+        expected.targetContentId = "press"
+        expected.threadId = "yep"
+        expected.topic = "naw"
+        expected.urlArgs = ["help"]
+        let decoded = try ParseCoding.jsonDecoder().decode(ParsePushPayloadAny.self, from: jsonData).convertToApple()
+        XCTAssertEqual(decoded, expected)
     }
 
     func testConvertToFirebase() throws {

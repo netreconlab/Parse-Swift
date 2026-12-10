@@ -217,10 +217,13 @@ class ParsePushPayloadAppleTests: XCTestCase, @unchecked Sendable {
 
         let encoded = try ParseCoding.parseEncoder().encode(payload)
         let decoded = try ParseCoding.jsonDecoder().decode(ParsePushPayloadAppleLiveActivity.self, from: encoded)
-        // `priority` is a notification header default that is not encoded in the `aps`
-        // payload, so only the encodable fields are compared here.
+        // `priority` is a notification header field that is not encoded in the `aps`
+        // payload, so decoding keeps the same default as `init()`.
         XCTAssertEqual(decoded.event, .start)
         XCTAssertEqual(decoded.alert, payload.alert)
+        XCTAssertEqual(decoded.priority, 5)
+        XCTAssertEqual(decoded.pushType, .liveactivity)
+        XCTAssertEqual(decoded, payload)
     }
 
     func testParsePushAppleLiveActivityContent() throws {
