@@ -535,9 +535,10 @@ class ParseQueryTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:th
 		}
 		XCTAssert(score.hasSameObjectId(as: scoreOnServer))
 	}
-    func findAsync(scoreOnServer: GameScore, callbackQueue: DispatchQueue) {
+    func findAsync(scoreOnServer: GameScore,
+                   callbackQueue: DispatchQueue,
+                   expectation: XCTestExpectation) {
         let query = GameScore.query()
-        let expectation = XCTestExpectation(description: "Count object1")
         query.find(options: [], callbackQueue: callbackQueue) { result in
 
             switch result {
@@ -554,7 +555,6 @@ class ParseQueryTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:th
             }
             expectation.fulfill()
         }
-        wait(for: [expectation], timeout: 20.0)
     }
 
     func testThreadSafeFindAsync() {
@@ -569,20 +569,22 @@ class ParseQueryTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:th
         MockURLProtocol.mockRequests { _ in
             do {
                 let encoded = try ParseCoding.jsonEncoder().encode(results)
-                let delay = MockURLResponse.addRandomDelay(2)
+                let delay = TimeInterval.random(in: 0...0.2)
                 return MockURLResponse(data: encoded, statusCode: 200, delay: delay)
             } catch {
                 return nil
             }
         }
 
-        DispatchQueue.concurrentPerform(iterations: 3) { [weak self] _ in
-			guard let self else {
-				XCTFail("self should not be nil")
-				return
-			}
-			self.findAsync(scoreOnServer: immutableScoreOnServer, callbackQueue: .global(qos: .background))
+        let expectations = (0..<3).map { XCTestExpectation(description: "Find object \($0)") }
+        DispatchQueue.concurrentPerform(iterations: expectations.count) { index in
+            self.findAsync(
+                scoreOnServer: immutableScoreOnServer,
+                callbackQueue: .global(qos: .default),
+                expectation: expectations[index]
+            )
         }
+        wait(for: expectations, timeout: 20.0)
     }
 
     func testFindAsyncMainQueue() throws {
@@ -597,7 +599,13 @@ class ParseQueryTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:th
         MockURLProtocol.mockRequests { _ in
 			MockURLResponse(data: encoded, statusCode: 200)
         }
-        findAsync(scoreOnServer: scoreOnServer, callbackQueue: .main)
+        let expectation = XCTestExpectation(description: "Find object1")
+        findAsync(
+            scoreOnServer: scoreOnServer,
+            callbackQueue: .main,
+            expectation: expectation
+        )
+        wait(for: [expectation], timeout: 20.0)
     }
 
     func testFindLimitAsync() {
@@ -866,9 +874,10 @@ class ParseQueryTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:th
         }
     }
 
-    func firstAsyncNoObjectFound(scoreOnServer: GameScore, callbackQueue: DispatchQueue) {
+    func firstAsyncNoObjectFound(scoreOnServer: GameScore,
+                                 callbackQueue: DispatchQueue,
+                                 expectation: XCTestExpectation) {
         let query = GameScore.query()
-        let expectation = XCTestExpectation(description: "Count object1")
         query.first(options: [], callbackQueue: callbackQueue) { result in
 
             switch result {
@@ -881,12 +890,12 @@ class ParseQueryTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:th
             }
             expectation.fulfill()
         }
-        wait(for: [expectation], timeout: 20.0)
     }
 
-    func firstAsync(scoreOnServer: GameScore, callbackQueue: DispatchQueue) {
+    func firstAsync(scoreOnServer: GameScore,
+                    callbackQueue: DispatchQueue,
+                    expectation: XCTestExpectation) {
         let query = GameScore.query()
-        let expectation = XCTestExpectation(description: "Count object1")
         query.first(options: [], callbackQueue: callbackQueue) { result in
 
             switch result {
@@ -899,7 +908,6 @@ class ParseQueryTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:th
             }
             expectation.fulfill()
         }
-        wait(for: [expectation], timeout: 20.0)
     }
 
     func testThreadSafeFirstAsync() throws {
@@ -916,13 +924,15 @@ class ParseQueryTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:th
 			MockURLResponse(data: encoded, statusCode: 200)
         }
 
-        DispatchQueue.concurrentPerform(iterations: 1) { [weak self] _ in
-			guard let self else {
-				XCTFail("self should not be nil")
-				return
-			}
-			self.firstAsync(scoreOnServer: immutableScoreOnServer, callbackQueue: .global(qos: .background))
+        let expectations = (0..<1).map { XCTestExpectation(description: "First object \($0)") }
+        DispatchQueue.concurrentPerform(iterations: expectations.count) { index in
+            self.firstAsync(
+                scoreOnServer: immutableScoreOnServer,
+                callbackQueue: .global(qos: .default),
+                expectation: expectations[index]
+            )
         }
+        wait(for: expectations, timeout: 20.0)
     }
 
     func testFirstAsyncMainQueue() throws {
@@ -937,7 +947,13 @@ class ParseQueryTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:th
         MockURLProtocol.mockRequests { _ in
 			MockURLResponse(data: encoded, statusCode: 200)
         }
-        firstAsync(scoreOnServer: scoreOnServer, callbackQueue: .main)
+        let expectation = XCTestExpectation(description: "First object1")
+        firstAsync(
+            scoreOnServer: scoreOnServer,
+            callbackQueue: .main,
+            expectation: expectation
+        )
+        wait(for: [expectation], timeout: 20.0)
     }
 
     func testThreadSafeFirstAsyncNoObjectFound() {
@@ -946,20 +962,22 @@ class ParseQueryTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:th
         MockURLProtocol.mockRequests { _ in
             do {
                 let encoded = try ParseCoding.jsonEncoder().encode(results)
-                let delay = MockURLResponse.addRandomDelay(2)
+                let delay = TimeInterval.random(in: 0...0.2)
                 return MockURLResponse(data: encoded, statusCode: 200, delay: delay)
             } catch {
                 return nil
             }
         }
 
-        DispatchQueue.concurrentPerform(iterations: 3) { [weak self] _ in
-			guard let self else {
-				XCTFail("self should not be nil")
-				return
-			}
-			self.firstAsyncNoObjectFound(scoreOnServer: scoreOnServer, callbackQueue: .global(qos: .background))
+        let expectations = (0..<3).map { XCTestExpectation(description: "First no object found \($0)") }
+        DispatchQueue.concurrentPerform(iterations: expectations.count) { index in
+            self.firstAsyncNoObjectFound(
+                scoreOnServer: scoreOnServer,
+                callbackQueue: .global(qos: .default),
+                expectation: expectations[index]
+            )
         }
+        wait(for: expectations, timeout: 20.0)
     }
 
     func testFirstAsyncNoObjectFoundMainQueue() throws {
@@ -969,7 +987,13 @@ class ParseQueryTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:th
         MockURLProtocol.mockRequests { _ in
 			MockURLResponse(data: encoded, statusCode: 200)
         }
-        firstAsyncNoObjectFound(scoreOnServer: scoreOnServer, callbackQueue: .main)
+        let expectation = XCTestExpectation(description: "First no object found")
+        firstAsyncNoObjectFound(
+            scoreOnServer: scoreOnServer,
+            callbackQueue: .main,
+            expectation: expectation
+        )
+        wait(for: [expectation], timeout: 20.0)
     }
 	#endif
 
@@ -1043,9 +1067,10 @@ class ParseQueryTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:th
         XCTAssertEqual(scoreCount, 1)
     }
 
-    func countAsync(scoreOnServer: GameScore, callbackQueue: DispatchQueue) {
+    func countAsync(scoreOnServer: GameScore,
+                    callbackQueue: DispatchQueue,
+                    expectation: XCTestExpectation) {
         let query = GameScore.query()
-        let expectation = XCTestExpectation(description: "Count object1")
         query.count(options: [], callbackQueue: callbackQueue) { result in
 
             switch result {
@@ -1057,7 +1082,6 @@ class ParseQueryTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:th
             }
             expectation.fulfill()
         }
-        wait(for: [expectation], timeout: 20.0)
     }
 
     func testThreadSafeCountAsync() throws {
@@ -1074,13 +1098,15 @@ class ParseQueryTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:th
 			MockURLResponse(data: encoded, statusCode: 200)
         }
 
-        DispatchQueue.concurrentPerform(iterations: 1) { [weak self] _ in
-			guard let self else {
-				XCTFail("self should not be nil")
-				return
-			}
-			self.countAsync(scoreOnServer: immutableScoreOnServer, callbackQueue: .global(qos: .background))
+        let expectations = (0..<1).map { XCTestExpectation(description: "Count object \($0)") }
+        DispatchQueue.concurrentPerform(iterations: expectations.count) { index in
+            self.countAsync(
+                scoreOnServer: immutableScoreOnServer,
+                callbackQueue: .global(qos: .default),
+                expectation: expectations[index]
+            )
         }
+        wait(for: expectations, timeout: 20.0)
     }
 
     func testCountAsyncMainQueue() throws {
@@ -1095,7 +1121,13 @@ class ParseQueryTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:th
         MockURLProtocol.mockRequests { _ in
 			MockURLResponse(data: encoded, statusCode: 200)
         }
-        countAsync(scoreOnServer: scoreOnServer, callbackQueue: .main)
+        let expectation = XCTestExpectation(description: "Count object1")
+        countAsync(
+            scoreOnServer: scoreOnServer,
+            callbackQueue: .main,
+            expectation: expectation
+        )
+        wait(for: [expectation], timeout: 20.0)
     }
 
     func testCountAsyncLimit() throws {
