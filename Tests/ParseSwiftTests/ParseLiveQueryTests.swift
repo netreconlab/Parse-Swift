@@ -860,8 +860,8 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                 Task {
                     let current = await client.subscriptions.current
                     let pending = await client.subscriptions.pending
-                    XCTAssertTrue(current.isEmpty)
-                    XCTAssertTrue(pending.isEmpty)
+                    XCTAssertTrue(current.count == 0)
+                    XCTAssertTrue(pending.count == 0)
                     DispatchQueue.main.async {
                         expectation2.fulfill()
                     }
@@ -960,8 +960,8 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                 Task {
                     let current = await client.subscriptions.current
                     let pending = await client.subscriptions.pending
-                    XCTAssertTrue(current.isEmpty)
-                    XCTAssertTrue(pending.isEmpty)
+                    XCTAssertTrue(current.count == 0)
+                    XCTAssertTrue(pending.count == 0)
                     DispatchQueue.main.async {
                         expectation2.fulfill()
                     }
@@ -1065,8 +1065,8 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                 Task {
                     let current = await client.subscriptions.current
                     let pending = await client.subscriptions.pending
-                    XCTAssertTrue(current.isEmpty)
-                    XCTAssertTrue(pending.isEmpty)
+                    XCTAssertTrue(current.count == 0)
+                    XCTAssertTrue(pending.count == 0)
                     DispatchQueue.main.async {
                         expectation2.fulfill()
                     }
