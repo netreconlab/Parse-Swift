@@ -138,6 +138,36 @@ push2.fetchStatus(pushStatusId) { result in
 }
 
 /*:
+ You can also start, update, and end a Live Activity with a push notification.
+ The content state has to match the `ContentState` of your `ActivityAttributes`.
+ */
+struct ScoreContentState: Codable, Sendable {
+    var homeScore: Int
+    var awayScore: Int
+}
+
+var liveActivityPayload = ParsePushPayloadAppleLiveActivity()
+    .setContentState(ScoreContentState(homeScore: 1, awayScore: 0))
+liveActivityPayload.event = .update
+liveActivityPayload.timestamp = Int(Date().timeIntervalSince1970)
+
+/*:
+ Leave `topic` empty so the parse-server-push-adapter can add the
+ `.push-type.liveactivity` suffix to your app identifier.
+ */
+let liveActivityPush = ParsePush(payload: liveActivityPayload, query: installationQuery)
+
+//: You can send the push notification whenever you are ready.
+liveActivityPush.send { result in
+    switch result {
+    case .success(let statusId):
+        print("The Live Activity push was created with id: \"\(statusId)\"")
+    case .failure(let error):
+        print("Could not create push: \(error)")
+    }
+}
+
+/*:
  You can also send push notifications using Firebase Cloud Messanger.
  */
 let helloNotification = ParsePushFirebaseNotification(body: "Hello from ParseSwift using FCM!")

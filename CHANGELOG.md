@@ -5,11 +5,11 @@
 [Full Changelog](https://github.com/netreconlab/Parse-Swift/compare/6.1.0...main), [API Documentation](https://swiftpackageindex.com/netreconlab/Parse-Swift/main/documentation/parseswift), [Tutorial Documentation](https://netreconlab.github.io/Parse-Swift/release/tutorials/parseswift/)
 * _Contributing to this repo? Add info about your change here to be included in the next release_
 
-__New features__
-* Add support for broadcast Apple push notifications by exposing the `id`, `requestId`, and `channelId` notification header fields. Complete Live Activity support by encoding the `event`, `content-state`, `timestamp`, `stale-date`, `dismissal-date`, `attributes`, and `attributes-type` payload fields, and add the `filter-criteria` field to Apple push payloads ([#184](https://github.com/netreconlab/Parse-Swift/pull/184)), thanks to [Corey Baker](https://github.com/cbaker6).
+__Breaking Changes__
+* Apple push notifications are now sent in the format the parse-server-push-adapter expects: an Apple payload is nested under `aps` in the request `data`, and the notification header fields `pushType`, `collapseId`, `priority`, `topic`, `id`, `requestId`, and `channelId` are sent next to it. The `aps` keys use Apple's names (`target-content-id`, `thread-id`, `interruption-level`, `url-args`). `ParsePushPayloadApple` no longer encodes the header fields itself, and its decoder reads both its own encoding and the `aps` format. `ParsePushPayloadAny` reads both the `aps` format and the earlier flat format, so use it to read `ParsePushStatus` objects created by earlier versions. The `mdm` property is removed from `ParsePushPayloadApple`, `ParsePushPayloadAny`, and `ParsePushApplePayloadable`, and `topic` and `collapseId` move from `ParsePushApplePayloadable` to the new `ParsePushAppleHeader` protocol ([#184](https://github.com/netreconlab/Parse-Swift/pull/184)), thanks to [Corey Baker](https://github.com/cbaker6).
 
-__Fixes__
-* Encode Apple push notifications in the format expected by the parse-server-push-adapter, wrapping the payload in `aps` and lifting notification header fields such as `pushType`, `collapseId`, `priority`, and `topic` to the top level. `ParsePushAppleHeader` is now public, and the unused `mdm` property has been removed ([#184](https://github.com/netreconlab/Parse-Swift/pull/184)), thanks to [Corey Baker](https://github.com/cbaker6).
+__New features__
+* Add `ParsePushPayloadAppleLiveActivity` to start, update, and end Live Activities with push notifications, including the `event`, `content-state`, `timestamp`, `stale-date`, `dismissal-date`, `attributes`, and `attributes-type` fields. Add the `id`, `requestId`, and `channelId` header fields for broadcast push notifications, the `filter-criteria` field, and the remaining APNs push types to `ParsePushPayloadApple.PushType` ([#184](https://github.com/netreconlab/Parse-Swift/pull/184)), thanks to [Corey Baker](https://github.com/cbaker6).
 
 ### 6.1.0
 [Full Changelog](https://github.com/netreconlab/Parse-Swift/compare/6.0.6...6.1.0), [Documentation](https://swiftpackageindex.com/netreconlab/Parse-Swift/6.1.0/documentation/parseswift)
