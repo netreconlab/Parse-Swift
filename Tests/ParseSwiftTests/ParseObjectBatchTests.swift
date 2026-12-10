@@ -1420,14 +1420,15 @@ class ParseObjectBatchTests: XCTestCase, @unchecked Sendable { // swiftlint:disa
     }
 
     // swiftlint:disable:next function_body_length cyclomatic_complexity
-    func fetchAllAsync(scores: [GameScore], scoresOnServer: [GameScore],
-                       callbackQueue: DispatchQueue) {
+    func fetchAllAsync(scores: [GameScore],
+                       scoresOnServer: [GameScore],
+                       callbackQueue: DispatchQueue,
+                       expectation: XCTestExpectation) {
 
-        let expectation1 = XCTestExpectation(description: "Fetch object1")
         guard let scoreOnServer = scoresOnServer.first,
             let scoreOnServer2 = scoresOnServer.last else {
             XCTFail("Should unwrap")
-            expectation1.fulfill()
+            expectation.fulfill()
             return
         }
 
@@ -1441,7 +1442,7 @@ class ParseObjectBatchTests: XCTestCase, @unchecked Sendable { // swiftlint:disa
                 guard let firstObject = try? fetched.first(where: {try $0.get().objectId == "yarr"}),
                     let secondObject = try? fetched.first(where: {try $0.get().objectId == "yolo"}) else {
                         XCTFail("Should unwrap")
-                        expectation1.fulfill()
+                        expectation.fulfill()
                         return
                 }
 
@@ -1452,13 +1453,13 @@ class ParseObjectBatchTests: XCTestCase, @unchecked Sendable { // swiftlint:disa
                     guard let savedCreatedAt = first.createdAt,
                         let savedUpdatedAt = first.updatedAt else {
                             XCTFail("Should unwrap dates")
-                            expectation1.fulfill()
+                            expectation.fulfill()
                             return
                     }
                     guard let originalCreatedAt = scoreOnServer.createdAt,
                         let originalUpdatedAt = scoreOnServer.updatedAt else {
                             XCTFail("Should unwrap dates")
-                            expectation1.fulfill()
+                            expectation.fulfill()
                             return
                     }
                     XCTAssertEqual(savedCreatedAt, originalCreatedAt)
@@ -1476,13 +1477,13 @@ class ParseObjectBatchTests: XCTestCase, @unchecked Sendable { // swiftlint:disa
                     guard let savedCreatedAt = second.createdAt,
                         let savedUpdatedAt = second.updatedAt else {
                             XCTFail("Should unwrap dates")
-                            expectation1.fulfill()
+                            expectation.fulfill()
                             return
                     }
                     guard let originalCreatedAt = scoreOnServer2.createdAt,
                         let originalUpdatedAt = scoreOnServer2.updatedAt else {
                             XCTFail("Should unwrap dates")
-                            expectation1.fulfill()
+                            expectation.fulfill()
                             return
                     }
                     XCTAssertEqual(savedCreatedAt, originalCreatedAt)
@@ -1499,9 +1500,8 @@ class ParseObjectBatchTests: XCTestCase, @unchecked Sendable { // swiftlint:disa
             if callbackQueue.qos == .userInteractive {
                 XCTAssertTrue(Thread.isMainThread)
             }
-            expectation1.fulfill()
+            expectation.fulfill()
         }
-        wait(for: [expectation1], timeout: 20.0)
     }
 
     #if !os(Linux) && !os(Android) && !os(Windows) && !os(WASI)
@@ -1534,21 +1534,20 @@ class ParseObjectBatchTests: XCTestCase, @unchecked Sendable { // swiftlint:disa
 		let immutableScoreOnServer2 = scoreOnServer2
 
 		MockURLProtocol.mockRequests { _ in
-			let delay = MockURLResponse.addRandomDelay(2)
+			let delay = TimeInterval.random(in: 0...0.2)
 			return MockURLResponse(data: encoded, statusCode: 200, delay: delay)
 		}
 
-        DispatchQueue.concurrentPerform(iterations: 3) { [weak self] _ in
-			guard let self else {
-				XCTFail("self should not be nil")
-				return
-			}
-			self.fetchAllAsync(
-				scores: [score, score2],
-				scoresOnServer: [immutableScoreOnServer, immutableScoreOnServer2],
-				callbackQueue: .global(qos: .background)
-			)
+        let expectations = (0..<3).map { XCTestExpectation(description: "Fetch all \($0)") }
+        DispatchQueue.concurrentPerform(iterations: expectations.count) { index in
+            self.fetchAllAsync(
+                scores: [score, score2],
+                scoresOnServer: [immutableScoreOnServer, immutableScoreOnServer2],
+                callbackQueue: .global(qos: .default),
+                expectation: expectations[index]
+            )
         }
+        wait(for: expectations, timeout: 20.0)
     }
     #endif
 
@@ -1585,8 +1584,14 @@ class ParseObjectBatchTests: XCTestCase, @unchecked Sendable { // swiftlint:disa
         MockURLProtocol.mockRequests { _ in
            return MockURLResponse(data: encoded, statusCode: 200)
         }
-        self.fetchAllAsync(scores: [score, score2], scoresOnServer: [scoreOnServer, scoreOnServer2],
-                          callbackQueue: .main)
+        let expectation = XCTestExpectation(description: "Fetch all")
+        self.fetchAllAsync(
+            scores: [score, score2],
+            scoresOnServer: [scoreOnServer, scoreOnServer2],
+            callbackQueue: .main,
+            expectation: expectation
+        )
+        wait(for: [expectation], timeout: 20.0)
     }
 
     // swiftlint:disable:next cyclomatic_complexity function_body_length
