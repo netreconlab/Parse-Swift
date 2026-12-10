@@ -1981,8 +1981,13 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         client.receiveDelegate = delegate
         // A client only connects after it has been opened.
         client.isDisconnectedByUser = false
-        client.task = await URLSession.liveQuery.createTask(client.url,
-                                                            taskDelegate: client)
+        let fakeTask = await URLSession.liveQuery.createTask(client.url,
+                                                             taskDelegate: client)
+        // Mark the task as receiving before it becomes current. No server is behind it, so
+        // if a retry that is already scheduled resumed it and started a real receive, the
+        // receive would fail, and the client would replace the task as a dead socket.
+        await URLSession.liveQuery.tasks.updateReceivers([fakeTask: true])
+        client.task = fakeTask
         if let oldTask = oldTask {
             await URLSession.liveQuery.removeTask(oldTask)
         }
