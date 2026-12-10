@@ -47,6 +47,14 @@ promise to the developers who adopt it, not a current state of affairs.
 - **Encoding** goes through `ParseCoding` and `ParseEncoder`. How objects are
   encoded is the wire contract with Parse Server; treat changes to it as
   breaking until shown otherwise.
+- **Push notifications** (`ParsePush`, `Sources/ParseSwift/Types/ParsePushPayload`)
+  have a longer wire contract. Parse Server reads some fields of `data` itself
+  (`PushController` and `PushWorker` read `data.badge`).
+  `parse-server-push-adapter` (`src/APNS.js`) turns `data` into an APNs
+  request and fills in defaults such as the `alert` push type and the topic
+  suffix. `@parse/node-apn` sets the rest, such as a priority of 10. Read those
+  sources before changing how a push is encoded, and state the minimum adapter
+  and Parse Server versions a change needs.
 - **Storage** is the Keychain on Apple platforms and an in-memory or
   developer-supplied store elsewhere (`Sources/ParseSwift/Storage`).
 - **LiveQuery** uses `URLSessionWebSocketTask` (`Sources/ParseSwift/LiveQuery`).
@@ -121,6 +129,27 @@ For people working locally:
 swift test
 xcodebuild -workspace Parse.xcworkspace -scheme ParseSwift -destination 'platform=macOS' test
 ```
+
+## Playgrounds
+
+`ParseSwift.playground` shows features working against a real Parse Server
+(CONTRIBUTING.md, "Swift Playgrounds"). Keep every page runnable that way.
+
+- A page runs from top to bottom against the server configured in
+  `ParseSwift.playground/Sources/Common.swift`. The reader steps through it and
+  lets each task finish before the next, so a later step can use a value that an
+  earlier callback stored.
+- Pages use the completion-handler forms of the API, not async/await, so they
+  run in that order. Only `initializeParse()` runs in a `Task`. Write new pages
+  the same way.
+- The playground targets macOS. Code that needs an iOS-only framework, such as
+  ActivityKit, goes in the page's markup as text, not in code.
+- Server-side pages say they need the primary key. Keys, tokens, and bundle
+  identifiers are placeholders that the reader replaces.
+- A new page gets the next number, `[Previous](@previous)` and `[Next](@next)`
+  links, and an entry in `ParseSwift.playground/contents.xcplayground`.
+- Relay does not run playgrounds. A pull request that adds or changes a page
+  says that it was not run.
 
 ## Swift conventions
 
