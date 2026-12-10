@@ -156,7 +156,6 @@ class ParsePushTests: XCTestCase, @unchecked Sendable {
         // An Apple payload is described in the format that is sent to the server.
         let push = ParsePush(payload: applePayload)
         XCTAssertEqual(push.debugDescription,
-                       // swiftlint:disable:next line_length
                        "{\"data\":{\"aps\":{\"alert\":{\"body\":\"Hello from ParseSwift!\"}},\"pushType\":\"alert\"}}")
         let push2 = ParsePush(payload: applePayload, query: installationQuery)
         XCTAssertEqual(push2.debugDescription,
