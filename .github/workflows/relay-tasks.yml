@@ -149,7 +149,7 @@ jobs:
           echo "RELAY_HOME=$RELAY_HOME" >> "$GITHUB_ENV"
           export RELAY_HOME
           rm -rf "$RELAY_HOME" && mv .relay "$RELAY_HOME"
-          "$RELAY_HOME/scripts/task.sh"
+          bash "$RELAY_HOME/scripts/task.sh"
 
       - name: Run Relay
         uses: anthropics/claude-code-action@v1
