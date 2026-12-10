@@ -101,7 +101,8 @@ class ParsePushPayloadAnyTests: XCTestCase, @unchecked Sendable {
         let applePayload = anyPayload.convertToApple()
         let encoded = try ParseCoding.parseEncoder().encode(applePayload)
         let decoded = try ParseCoding.jsonDecoder().decode(ParsePushPayloadApple.self, from: encoded)
-        XCTAssertEqual(applePayload, decoded)
+        // Encoding the payload on its own writes only the `aps` keys, so the header fields are not round-tripped.
+        XCTAssertEqual(applePayload.withoutNotificationHeaders(), decoded)
         XCTAssertEqual(applePayload.description,
                        "{\"alert\":{\"action\":\"to\",\"action-loc-key\":\"icon\",\"body\":\"pull up\",\"launch-image\":\"it\",\"loc-args\":[\"mother\"],\"loc-key\":\"cousin\",\"subtitle\":\"trip\",\"subtitle-loc-args\":[\"gone\"],\"subtitle-loc-key\":\"far\",\"title\":\"you\",\"title-loc-args\":[\"arg\"],\"title-loc-key\":\"it\"},\"badge\":1,\"content-available\":1,\"interruption-level\":\"yolo\",\"mutable-content\":1,\"relevance-score\":2,\"sound\":{\"critical\":true,\"name\":\"hello\",\"volume\":7},\"target-content-id\":\"press\",\"thread-id\":\"yep\",\"url-args\":[\"help\"]}")
 
@@ -190,7 +191,8 @@ class ParsePushPayloadAnyTests: XCTestCase, @unchecked Sendable {
         let applePayload = anyPayload.convertToApple()
         let encoded = try ParseCoding.parseEncoder().encode(applePayload)
         let decoded = try ParseCoding.jsonDecoder().decode(ParsePushPayloadApple.self, from: encoded)
-        XCTAssertEqual(applePayload, decoded)
+        // Encoding the payload on its own writes only the `aps` keys, so the header fields are not round-tripped.
+        XCTAssertEqual(applePayload.withoutNotificationHeaders(), decoded)
         XCTAssertEqual(applePayload.description,
                        "{\"alert\":{\"action\":\"to\",\"action-loc-key\":\"icon\",\"body\":\"pull up\",\"launch-image\":\"it\",\"loc-args\":[\"mother\"],\"loc-key\":\"cousin\",\"subtitle\":\"trip\",\"subtitle-loc-args\":[\"gone\"],\"subtitle-loc-key\":\"far\",\"title\":\"you\",\"title-loc-args\":[\"arg\"],\"title-loc-key\":\"it\"},\"badge\":1,\"content-available\":1,\"interruption-level\":\"yolo\",\"mutable-content\":1,\"relevance-score\":2,\"sound\":{\"critical\":true,\"name\":\"hello\",\"volume\":7},\"target-content-id\":\"press\",\"thread-id\":\"yep\",\"url-args\":[\"help\"]}")
         // Round-trip through the format that `ParsePush` sends and Parse Server stores.
@@ -206,7 +208,7 @@ class ParsePushPayloadAnyTests: XCTestCase, @unchecked Sendable {
         applePayload2.sound = AnyCodable("wow")
         let encodedSound = try ParseCoding.parseEncoder().encode(applePayload2)
         let decodedSound = try ParseCoding.jsonDecoder().decode(ParsePushPayloadApple.self, from: encodedSound)
-        XCTAssertEqual(decodedSound, applePayload2)
+        XCTAssertEqual(decodedSound, applePayload2.withoutNotificationHeaders())
         let encodedSoundNotification = try ParseCoding.jsonEncoder().encode(
             ParsePushAppleNotification(payload: applePayload2)
         )
@@ -278,5 +280,20 @@ class ParsePushPayloadAnyTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(fcmPayload.description,
                        "{\"collapseKey\":\"nope\",\"contentAvailable\":true,\"data\":{\"help\":\"you\"},\"delayWhileIdle\":false,\"dryRun\":false,\"mutableContent\":true,\"notification\":{\"android_channel_id\":\"you\",\"badge\":\"no\",\"body\":\"android\",\"body_loc_args\":[\"mother\"],\"body_loc_key\":\"cousin\",\"click_action\":\"to\",\"color\":\"blue\",\"icon\":\"world\",\"image\":\"icon\",\"sound\":\"yes\",\"subtitle\":\"trip\",\"tag\":\"it\",\"title\":\"hello\",\"title_loc_args\":[\"arg\"],\"title_loc_key\":\"it\"},\"priority\":\"high\",\"restrictedPackageName\":\"geez\",\"title\":\"peace\",\"uri\":\"https:\\/\\/parse.org\"}")
         #endif
+    }
+}
+
+private extension ParsePushPayloadApple {
+    /// The payload as it decodes from its own encoding, which contains only the `aps` keys.
+    func withoutNotificationHeaders() -> Self {
+        var payload = self
+        payload.collapseId = nil
+        payload.priority = nil
+        payload.pushType = Self().pushType
+        payload.topic = nil
+        payload.id = nil
+        payload.requestId = nil
+        payload.channelId = nil
+        return payload
     }
 }
