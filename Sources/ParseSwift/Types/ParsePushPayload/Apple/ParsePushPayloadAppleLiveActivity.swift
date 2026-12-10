@@ -10,8 +10,18 @@ import Foundation
 
 // swiftlint:disable line_length
 
-/// The payload data for an Apple LiveActivity push notification.
-/// For more information, see [Apple's documentation](https://developer.apple.com/documentation/activitykit/starting-and-updating-live-activities-with-activitykit-push-notifications).
+/**
+ The payload data for an Apple LiveActivity push notification.
+ For more information, see [Apple's documentation](https://developer.apple.com/documentation/activitykit/starting-and-updating-live-activities-with-activitykit-push-notifications).
+
+ APNs requires `event` and `timestamp` in every Live Activity push, and Apple's examples send
+ `content-state` (see `setContentState(_:)`) with each event. Neither the parse-server-push-adapter
+ nor node-apn adds these fields, so use `init(event:timestamp:)` to create the payload.
+
+ The payload sets `pushType` to `liveactivity`, so the adapter adds `.push-type.liveactivity` to the
+ `appIdentifier` of each installation when `topic` is `nil`. It also sets `priority` to 5. Without a
+ priority, node-apn sends 10, and the system limits how many priority 10 updates an app receives.
+ */
 public struct ParsePushPayloadAppleLiveActivity: ParsePushApplePayload {
 
     /// A LiveActivity event.
@@ -24,7 +34,10 @@ public struct ParsePushPayloadAppleLiveActivity: ParsePushApplePayload {
         case end
     }
 
-    /// The string that describes whether you start, update, or end an ongoing Live Activity.
+    /**
+     The string that describes whether you start, update, or end an ongoing Live Activity.
+     - important: Required by APNs. It is not added for you if it is `nil`.
+     */
     public var event: Event?
 
     public var contentAvailable: Int?
@@ -60,9 +73,10 @@ public struct ParsePushPayloadAppleLiveActivity: ParsePushApplePayload {
     public var alert: ParsePushAppleAlert?
 
     /**
-     The UNIX timestamp that marks the time when you send the remote notification that updates
-     or ends a Live Activity. It is recommended to always set this to the current time in seconds
-     since 1970 so the system can display the most recent update.
+     The UNIX timestamp, in seconds, that marks the time when you send the remote notification that
+     starts, updates, or ends a Live Activity. The system uses it to show the most recent update
+     and to ignore older ones, so set it to the current time.
+     - important: Required by APNs. It is not added for you if it is `nil`.
      */
     public var timestamp: Int?
 
@@ -78,8 +92,8 @@ public struct ParsePushPayloadAppleLiveActivity: ParsePushApplePayload {
     public var dismissalDate: Int?
 
     /**
-     A string you use when you start a Live Activity with a remote push notification. It must match the
-     name of the structure that describes the dynamic data that appears in a Live Activity.
+     The name of your `ActivityAttributes` type, for example `GameAttributes`, not the name of its
+     `ContentState`. Required when the `event` is `start`, along with `setAttributes(_:)`.
      */
     public var attributesType: String?
 
@@ -115,6 +129,19 @@ public struct ParsePushPayloadAppleLiveActivity: ParsePushApplePayload {
     public init() {
         // Set to the lowest live activity priority by default.
         priority = Self.defaultPriority
+    }
+
+    /**
+     Create a payload for a Live Activity event, with the two fields APNs requires in every
+     Live Activity push.
+     - parameter event: Whether to start, update, or end the Live Activity.
+     - parameter timestamp: The UNIX time, in seconds, at which you send the push.
+     Defaults to the current time.
+     */
+    public init(event: Event, timestamp: Int = Int(Date().timeIntervalSince1970)) {
+        self.init()
+        self.event = event
+        self.timestamp = timestamp
     }
 
     public init(from decoder: Decoder) throws {

@@ -11,10 +11,8 @@ struct GameContentState: Codable, Sendable {
     var awayScore: Int
 }
 
-var updatePayload = ParsePushPayloadAppleLiveActivity()
+let updatePayload = ParsePushPayloadAppleLiveActivity(event: .update)
     .setContentState(GameContentState(homeScore: 1, awayScore: 0))
-updatePayload.event = .update
-updatePayload.timestamp = Int(Date().timeIntervalSince1970)
 
 // The app saved an installation for this activity. Its deviceToken is the
 // token from Activity.pushTokenUpdates and liveActivityId is a custom key.

@@ -175,6 +175,20 @@ class ParsePushAppleNotificationTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(decodedEnd.priority, 5)
     }
 
+    func testLiveActivityEventInitializer() throws {
+        let payload = ParsePushPayloadAppleLiveActivity(event: .update, timestamp: 1685952000)
+        XCTAssertEqual(payload.event, .update)
+        XCTAssertEqual(payload.timestamp, 1685952000)
+        XCTAssertEqual(payload.priority, 5)
+        XCTAssertEqual(payload.pushType, .liveactivity)
+        // The default timestamp is the time the payload is created.
+        let before = Int(Date().timeIntervalSince1970)
+        let defaultTimestamp = try XCTUnwrap(ParsePushPayloadAppleLiveActivity(event: .end).timestamp)
+        let after = Int(Date().timeIntervalSince1970)
+        XCTAssertGreaterThanOrEqual(defaultTimestamp, before)
+        XCTAssertLessThanOrEqual(defaultTimestamp, after)
+    }
+
     func testLiveActivityValuesUseDefaultJSONEncoding() throws {
         let endsAt = Date(timeIntervalSinceReferenceDate: 786000000.5)
         let contentState = NotificationTestDatedState(endsAt: endsAt, status: "halftime")
@@ -246,6 +260,7 @@ class ParsePushAppleNotificationTests: XCTestCase, @unchecked Sendable {
         let id = UUID()
         let requestId = UUID()
         var applePayload = ParsePushPayloadApple(body: "hello")
+            .setBadge(2)
         applePayload.id = id
         applePayload.requestId = requestId
         applePayload.channelId = "channel"

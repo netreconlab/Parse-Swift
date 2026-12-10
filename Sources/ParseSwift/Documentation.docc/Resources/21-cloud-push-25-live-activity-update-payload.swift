@@ -11,9 +11,8 @@ struct GameContentState: Codable, Sendable {
     var awayScore: Int
 }
 
-// Create the payload that updates a running Live Activity
-var updatePayload = ParsePushPayloadAppleLiveActivity()
+// Create the payload that updates a running Live Activity.
+// APNs requires the event and the timestamp, and nothing adds them for you.
+// The timestamp defaults to now; the system uses it to ignore older updates.
+let updatePayload = ParsePushPayloadAppleLiveActivity(event: .update)
     .setContentState(GameContentState(homeScore: 1, awayScore: 0))
-updatePayload.event = .update
-// The system uses the timestamp to ignore updates older than the one it shows
-updatePayload.timestamp = Int(Date().timeIntervalSince1970)
