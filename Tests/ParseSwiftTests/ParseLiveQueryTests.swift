@@ -867,13 +867,16 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         await client.close()
     }
 
-    func testDefaultMaxConnectionAttemptsIsUnlimited() async throws {
+    func testDefaultMaxConnectionAttemptsIs20() throws {
         XCTAssertEqual(ParseConfiguration(applicationId: "applicationId",
                                           serverURL: try XCTUnwrap(URL(string: "http://localhost:1337/parse")))
-                        .liveQueryMaxConnectionAttempts, 0)
+                        .liveQueryMaxConnectionAttempts, 20)
+    }
+
+    func testLargestMaxConnectionAttemptsKeepsRetrying() async throws {
         let maxAttempts = Parse.configuration.liveQueryMaxConnectionAttempts
         let isDontCloseSocket = Parse.configuration.isTestingLiveQueryDontCloseSocket
-        Parse.configuration.liveQueryMaxConnectionAttempts = 0
+        Parse.configuration.liveQueryMaxConnectionAttempts = Int.max
         Parse.configuration.isTestingLiveQueryDontCloseSocket = false
         defer {
             Parse.configuration.liveQueryMaxConnectionAttempts = maxAttempts
@@ -884,7 +887,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         let delegate = TestDelegate()
         client.receiveDelegate = delegate
 
-        // With no limit, any number of failed attempts leaves the client retrying.
+        // The limit check must not overflow, and a large count leaves the client retrying.
         client.attempts = 1_000
 
         try await waitForBackgroundWork()
@@ -894,7 +897,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
     }
 
     func testReconnectIntervalStaysWithinCap() {
-        // Unlimited retries can reach any attempt count.
+        // A large limit lets retries reach any attempt count.
         for attempts in [1, 5, 6, 64, 600, 10_000] {
             let interval = Utility.reconnectInterval(attempts)
             XCTAssertGreaterThanOrEqual(interval, 0)

@@ -237,7 +237,6 @@ public class ParseLiveQuery: NSObject, @unchecked Sendable { // swiftlint:disabl
 
 	/// Updates the count of attempts. If it passes `liveQueryMaxConnectionAttempts`,
 	/// reports the error and closes the client, unless a new run has started by then.
-	/// A limit of 0 or less means no limit.
 	/// The delegate is called after the lock is released, so it may call back into the client.
 	/// - parameter expectedRun: If it is given and a new run of attempts has started since,
 	/// nothing is changed. The run is checked in the same locked step as the update.
@@ -252,8 +251,8 @@ public class ParseLiveQuery: NSObject, @unchecked Sendable { // swiftlint:disabl
 		}
 		_attempts = update(_attempts)
 		let maxAttempts = Parse.configuration.liveQueryMaxConnectionAttempts
-		let isLimitReached = maxAttempts > 0 &&
-			_attempts >= maxAttempts + 1 &&
+		// `>` rather than `>= maxAttempts + 1`, which would overflow for `Int.max`.
+		let isLimitReached = _attempts > maxAttempts &&
 			!Parse.configuration.isTestingLiveQueryDontCloseSocket
 		let run = _run
 		otherLock.unlock()
