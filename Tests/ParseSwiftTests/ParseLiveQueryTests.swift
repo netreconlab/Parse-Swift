@@ -1231,6 +1231,33 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         await client.close()
     }
 
+    func testRetryForRunningTaskStandsDown() async throws {
+        let client = try await quietClient()
+        guard let task = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        await client.setStatus(.connecting)
+        client.open { _ in }
+        // A retry scheduled for the current task, still sleeping.
+        let retry = client.makeBackoffRetry()
+        // Someone else starts the task meanwhile. It is unregistered first,
+        // so its socket events do not reach the client during the test.
+        await URLSession.liveQuery.removeTask(task)
+        task.resume()
+        XCTAssertEqual(task.state, .running)
+        // The socket is still handshaking, where an automatic open would count an attempt.
+        XCTAssertTrue(client.setSocketStatus(.socketNotEstablished, ifCurrent: task))
+        let attempts = client.attempts
+
+        // The retry wakes up, finds its task already started and has nothing left to do.
+        await retry()
+
+        XCTAssertEqual(client.attempts, attempts)
+        XCTAssertTrue(client.task === task)
+        await client.close()
+    }
+
     func testAutomaticOpenFromOldRunDoesNotCountAttempt() async throws {
         let client = try await quietClient()
         guard let task = client.task else {

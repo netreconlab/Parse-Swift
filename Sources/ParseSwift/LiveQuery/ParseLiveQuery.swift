@@ -591,6 +591,13 @@ extension ParseLiveQuery {
 			}
 			try await resumeTask(isClosedChecked: isClosedChecked, run: run)
         case .running:
+            // A retry bound to this task finds it already started. That start delivers
+            // `.open`, which sends `connect`, and a failure reports through `receivedError`,
+            // so the retry has nothing left to do. Going on would count an extra attempt
+            // or send a second `connect`.
+            guard expected == nil else {
+                return
+            }
             try await self.openAutomatically(ifRun: run)
         @unknown default:
             break

@@ -39,16 +39,17 @@ extension ParseLiveQuery: LiveQuerySocketDelegate {
                 _ = self.setSocketStatus(.socketNotEstablished, ifCurrent: task)
                 return
             }
+            // Bind the retry to the run that owned the closed task, so a user's `open()`
+            // or `reconnect()` that starts meanwhile is not charged for this failure.
+            let run = self.run
             // Replace the closed task, which also sets `.socketNotEstablished`. A failed
             // receive on the same task does the same, so whichever runs first schedules
             // the one retry and the other does nothing.
-            guard await self.replaceTask(expected: task) else {
+            guard await self.replaceTask(expected: task, ifRun: run) else {
                 return
             }
             // Try to reconnect
-            Task {
-                try? await self.open(isUserWantsToConnect: false)
-            }
+            self.open(isUserWantsToConnect: false, ifRun: run) { _ in }
         }
     }
 
@@ -193,13 +194,16 @@ extension ParseLiveQuery: LiveQuerySocketDelegate {
 				  self.task === failedTask else {
 				return
 			}
+			// Bind the retry to the run that owned the failed task, so a user's `open()`
+			// or `reconnect()` that starts meanwhile is not charged for this failure.
+			let run = self.run
 			// Replace the failed task rather than waiting for it to report
 			// `.completed`, so the reconnect never resumes it. Do nothing if
-			// `close()` or `reconnect()` replaced it in the meantime.
-			guard await self.replaceTask(expected: failedTask) else {
+			// `close()`, `reconnect()` or a new run replaced it in the meantime.
+			guard await self.replaceTask(expected: failedTask, ifRun: run) else {
 				return
 			}
-			try? await self.open(isUserWantsToConnect: false)
+			self.open(isUserWantsToConnect: false, ifRun: run) { _ in }
 		}
 	}
 
