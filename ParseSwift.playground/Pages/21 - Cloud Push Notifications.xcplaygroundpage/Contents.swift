@@ -140,16 +140,21 @@ push2.fetchStatus(pushStatusId) { result in
 /*:
  You can also start, update, and end a Live Activity with a push notification.
  The content state has to match the `ContentState` of your `ActivityAttributes`.
+ The "Cloud Push Live Activities" page walks through a real Live Activity
+ from start to end.
  */
 struct ScoreContentState: Codable, Sendable {
     var homeScore: Int
     var awayScore: Int
 }
 
-var liveActivityPayload = ParsePushPayloadAppleLiveActivity()
+/*:
+ APNs requires `event` and `timestamp` in every Live Activity push, and nothing
+ adds them for you, so create the payload with `init(event:timestamp:)`.
+ The timestamp defaults to the current time.
+ */
+let liveActivityPayload = ParsePushPayloadAppleLiveActivity(event: .update)
     .setContentState(ScoreContentState(homeScore: 1, awayScore: 0))
-liveActivityPayload.event = .update
-liveActivityPayload.timestamp = Int(Date().timeIntervalSince1970)
 
 /*:
  A Live Activity has its own push token, which is not the device token your app
