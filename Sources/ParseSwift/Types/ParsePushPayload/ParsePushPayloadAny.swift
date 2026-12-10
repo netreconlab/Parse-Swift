@@ -15,12 +15,14 @@ import Foundation
  Use this type to read the `payload` of a `ParsePushStatus` when your pushes mix platforms.
  It decodes the `aps` format that `ParsePushPayloadApple` is sent in and the flat format
  sent by earlier versions of the SDK.
- - warning: When you send this payload, it is encoded flat, not under `aps`. The
- parse-server-push-adapter copies `alert`, `badge`, `sound`, `category`, `threadId`, and
- `interruptionLevel` into `aps` and reads the header fields (`pushType`, `collapseId`, `priority`,
- `topic`, `id`, `requestId`, and `channelId`). Other Apple fields, such as `filterCriteria`,
- `urlArgs`, and `relevanceScore`, reach the device as custom data outside `aps`, where the system
- ignores them. To send them, use `convertToApple()` and send the `ParsePushPayloadApple`.
+ - warning: When you send this payload, it is encoded flat, not under `aps`, so the same
+ `data` can also go to Android installations. The Apple fields use the flat keys that the
+ parse-server-push-adapter reads: it copies `alert`, `badge`, `sound`, `category`, `threadId`,
+ `interruptionLevel`, `targetContentIdentifier`, `content-available`, and `mutable-content` into
+ `aps`, and reads the header fields (`pushType`, `collapseId`, `priority`, `topic`, `id`,
+ `requestId`, and `channelId`). The adapter has no flat key for `filterCriteria`, `urlArgs`, or
+ `relevanceScore`, so they reach the device as custom data outside `aps`, where the system ignores
+ them. To send them, use `convertToApple()` and send the `ParsePushPayloadApple`.
  */
 public struct ParsePushPayloadAny: ParsePushApplePayloadable, ParsePushFirebasePayloadable {
     public var topic: String?
@@ -79,10 +81,13 @@ public struct ParsePushPayloadAny: ParsePushApplePayloadable, ParsePushFirebaseP
         } else {
             apsValues = values
         }
-        relevanceScore = try Self.decodeIfPresent(Double.self, apsValues, keys: ["relevance-score"])
+        // Earlier versions of this type wrote `relevanceScore` and `targetContentId`.
+        relevanceScore = try Self.decodeIfPresent(Double.self, apsValues, keys: ["relevance-score", "relevanceScore"])
         targetContentId = try Self.decodeIfPresent(String.self,
                                                    apsValues,
-                                                   keys: ["target-content-id", "targetContentIdentifier"])
+                                                   keys: ["target-content-id",
+                                                          "targetContentIdentifier",
+                                                          "targetContentId"])
         mutableContent = try Self.decodeAny(apsValues, first: "mutable-content", second: "mutableContent")
         contentAvailable = try Self.decodeAny(apsValues, first: "content-available", second: "contentAvailable")
         priority = try Self.decodePriority(values)
@@ -237,5 +242,49 @@ public struct ParsePushPayloadAny: ParsePushApplePayloadable, ParsePushFirebaseP
             payload.mutableContent = mutableContent
         }
         return payload
+    }
+}
+
+// MARK: Encodable
+extension ParsePushPayloadAny {
+    /*
+     Encodes the flat format. The Apple fields use the keys that the
+     parse-server-push-adapter reads from a flat `data` (`src/APNS.js`), and
+     every key written here is read back by `init(from:)`.
+     */
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: RawCodingKey.self)
+        // Apple notification header fields.
+        try container.encodeIfPresent(topic, forKey: .key("topic"))
+        try container.encodeIfPresent(collapseId, forKey: .key("collapseId"))
+        try container.encodeIfPresent(pushType, forKey: .key("pushType"))
+        try container.encodeIfPresent(id, forKey: .key("id"))
+        try container.encodeIfPresent(requestId, forKey: .key("requestId"))
+        try container.encodeIfPresent(channelId, forKey: .key("channelId"))
+        // Read by both the Apple and Firebase adapters.
+        try container.encodeIfPresent(priority, forKey: .key("priority"))
+        try container.encodeIfPresent(title, forKey: .key("title"))
+        // Apple fields the adapter copies into `aps`.
+        try container.encodeIfPresent(alert, forKey: .key("alert"))
+        try container.encodeIfPresent(badge, forKey: .key("badge"))
+        try container.encodeIfPresent(sound, forKey: .key("sound"))
+        try container.encodeIfPresent(category, forKey: .key("category"))
+        try container.encodeIfPresent(threadId, forKey: .key("threadId"))
+        try container.encodeIfPresent(interruptionLevel, forKey: .key("interruptionLevel"))
+        try container.encodeIfPresent(targetContentId, forKey: .key("targetContentIdentifier"))
+        try container.encodeIfPresent(contentAvailable, forKey: .key("content-available"))
+        try container.encodeIfPresent(mutableContent, forKey: .key("mutable-content"))
+        // Apple fields the adapter has no flat key for.
+        try container.encodeIfPresent(relevanceScore, forKey: .key("relevance-score"))
+        try container.encodeIfPresent(urlArgs, forKey: .key("urlArgs"))
+        try container.encodeIfPresent(filterCriteria, forKey: .key("filterCriteria"))
+        // Firebase fields.
+        try container.encodeIfPresent(uri, forKey: .key("uri"))
+        try container.encodeIfPresent(collapseKey, forKey: .key("collapseKey"))
+        try container.encodeIfPresent(delayWhileIdle, forKey: .key("delayWhileIdle"))
+        try container.encodeIfPresent(restrictedPackageName, forKey: .key("restrictedPackageName"))
+        try container.encodeIfPresent(dryRun, forKey: .key("dryRun"))
+        try container.encodeIfPresent(data, forKey: .key("data"))
+        try container.encodeIfPresent(notification, forKey: .key("notification"))
     }
 }

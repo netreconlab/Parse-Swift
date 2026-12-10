@@ -44,6 +44,7 @@
 		70212D2B2855266400386163 /* ParsePushPayloadAppleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70212D262855260F00386163 /* ParsePushPayloadAppleTests.swift */; };
 		E21F6DFFA00ABACB93966151 /* ParsePushAppleNotificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D4A3A8FAF11A6A1BC110BE8 /* ParsePushAppleNotificationTests.swift */; };
 		3F7A91C2D4E5B6A7C8D9E0F1 /* ParsePushPayloadAppleLiveActivityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A8B02D3E5F6C7B8D9E0F1A2 /* ParsePushPayloadAppleLiveActivityTests.swift */; };
+		8920F6428526960D25619ABC /* ParsePushPayloadAnyEncodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6203CF0F9D509B1007D0C0E1 /* ParsePushPayloadAnyEncodingTests.swift */; };
 		70212D2C2855266400386163 /* ParsePushTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70212D172855256F00386163 /* ParsePushTests.swift */; };
 		70212D2D2855266400386163 /* ParsePushAsyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70212D1C2855259100386163 /* ParsePushAsyncTests.swift */; };
 		70212D2E2855266400386163 /* ParsePushCombineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70212D21285525A600386163 /* ParsePushCombineTests.swift */; };
@@ -405,6 +406,7 @@
 		70212D262855260F00386163 /* ParsePushPayloadAppleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParsePushPayloadAppleTests.swift; sourceTree = "<group>"; };
 		8D4A3A8FAF11A6A1BC110BE8 /* ParsePushAppleNotificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParsePushAppleNotificationTests.swift; sourceTree = "<group>"; };
 		4A8B02D3E5F6C7B8D9E0F1A2 /* ParsePushPayloadAppleLiveActivityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParsePushPayloadAppleLiveActivityTests.swift; sourceTree = "<group>"; };
+		6203CF0F9D509B1007D0C0E1 /* ParsePushPayloadAnyEncodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParsePushPayloadAnyEncodingTests.swift; sourceTree = "<group>"; };
 		7023800E2747FCCD00EFC443 /* ExtensionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionsTests.swift; sourceTree = "<group>"; };
 		7028373326BD8883007688C9 /* ParseObject+async.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ParseObject+async.swift"; sourceTree = "<group>"; };
 		7028373826BD8C89007688C9 /* ParseUser+async.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ParseUser+async.swift"; sourceTree = "<group>"; };
@@ -836,6 +838,7 @@
 				70212D1C2855259100386163 /* ParsePushAsyncTests.swift */,
 				70212D21285525A600386163 /* ParsePushCombineTests.swift */,
 				70385E67285640A30084D306 /* ParsePushPayloadAnyTests.swift */,
+				6203CF0F9D509B1007D0C0E1 /* ParsePushPayloadAnyEncodingTests.swift */,
 				70212D262855260F00386163 /* ParsePushPayloadAppleTests.swift */,
 				8D4A3A8FAF11A6A1BC110BE8 /* ParsePushAppleNotificationTests.swift */,
 				4A8B02D3E5F6C7B8D9E0F1A2 /* ParsePushPayloadAppleLiveActivityTests.swift */,
@@ -1858,6 +1861,7 @@
 				70E6B036286289FF0043EC4A /* ParseHookResponseTests.swift in Sources */,
 				70C7DC2124D20F190050419B /* ParseQueryTests.swift in Sources */,
 				70385E68285640A30084D306 /* ParsePushPayloadAnyTests.swift in Sources */,
+				8920F6428526960D25619ABC /* ParsePushPayloadAnyEncodingTests.swift in Sources */,
 				70F79A732639DEA000731C46 /* ParseServerTests.swift in Sources */,
 				7044C22D25C5E4E90011F6E7 /* ParseAnonymousCombineTests.swift in Sources */,
 				9194657824F16E330070296B /* ParseACLTests.swift in Sources */,
