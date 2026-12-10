@@ -760,10 +760,12 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
         }
     }
 
-    // swiftlint:disable:next function_body_length
-    func fetchAsync(score: GameScore, scoreOnServer: GameScore, callbackQueue: DispatchQueue) {
+    func fetchAsync(score: GameScore,
+                    scoreOnServer: GameScore,
+                    callbackQueue: DispatchQueue,
+                    expectation1: XCTestExpectation,
+                    expectation2: XCTestExpectation) {
 
-        let expectation1 = XCTestExpectation(description: "Fetch object1")
         score.fetch(options: [], callbackQueue: callbackQueue) { result in
 
             switch result {
@@ -791,7 +793,6 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
             expectation1.fulfill()
         }
 
-        let expectation2 = XCTestExpectation(description: "Fetch object2")
         score.fetch(options: [.usePrimaryKey], callbackQueue: callbackQueue) { result in
 
             switch result {
@@ -818,7 +819,6 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
             }
             expectation2.fulfill()
         }
-        wait(for: [expectation1, expectation2], timeout: 20.0)
     }
 
     #if !os(Linux) && !os(Android) && !os(Windows) && !os(WASI)
@@ -842,17 +842,18 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
             return MockURLResponse(data: encoded, statusCode: 200)
         }
 
-        DispatchQueue.concurrentPerform(iterations: 1) { [weak self] _ in
-			guard let self else {
-				XCTFail("self should not be nil")
-				return
-			}
-			self.fetchAsync(
-				score: immutableScore,
-				scoreOnServer: immutableScoreOnServer,
-				callbackQueue: .global(qos: .background)
-			)
+        let expectation1 = XCTestExpectation(description: "Fetch object1")
+        let expectation2 = XCTestExpectation(description: "Fetch object2")
+        DispatchQueue.concurrentPerform(iterations: 1) { _ in
+            self.fetchAsync(
+                score: immutableScore,
+                scoreOnServer: immutableScoreOnServer,
+                callbackQueue: .global(qos: .default),
+                expectation1: expectation1,
+                expectation2: expectation2
+            )
         }
+        wait(for: [expectation1, expectation2], timeout: 20.0)
     }
     #endif
 
@@ -878,7 +879,16 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
         MockURLProtocol.mockRequests { _ in
             return MockURLResponse(data: encoded, statusCode: 200)
         }
-        self.fetchAsync(score: score, scoreOnServer: scoreOnServer, callbackQueue: .main)
+        let expectation1 = XCTestExpectation(description: "Fetch object1")
+        let expectation2 = XCTestExpectation(description: "Fetch object2")
+        self.fetchAsync(
+            score: score,
+            scoreOnServer: scoreOnServer,
+            callbackQueue: .main,
+            expectation1: expectation1,
+            expectation2: expectation2
+        )
+        wait(for: [expectation1, expectation2], timeout: 20.0)
     }
 
     func testSaveCommand() async throws {
@@ -1205,9 +1215,11 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
         }
     }
 
-    func saveAsync(score: GameScore, scoreOnServer: GameScore, callbackQueue: DispatchQueue) {
-
-        let expectation1 = XCTestExpectation(description: "Save object1")
+    func saveAsync(score: GameScore,
+                   scoreOnServer: GameScore,
+                   callbackQueue: DispatchQueue,
+                   expectation1: XCTestExpectation,
+                   expectation2: XCTestExpectation) {
 
         score.save(options: [], callbackQueue: callbackQueue) { result in
 
@@ -1233,7 +1245,6 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
             expectation1.fulfill()
         }
 
-        let expectation2 = XCTestExpectation(description: "Save object2")
         score.save(options: [.usePrimaryKey], callbackQueue: callbackQueue) { result in
 
             switch result {
@@ -1254,7 +1265,6 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
             }
             expectation2.fulfill()
         }
-        wait(for: [expectation1, expectation2], timeout: 20.0)
     }
 
     #if !os(Linux) && !os(Android) && !os(Windows) && !os(WASI)
@@ -1273,17 +1283,18 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
         }
 		let immutableScoreOnServer = scoreOnServer
 
-        DispatchQueue.concurrentPerform(iterations: 1) { [weak self] _ in
-			guard let self else {
-				XCTFail("self should not be nil")
-				return
-			}
-			self.saveAsync(
-				score: score,
-				scoreOnServer: immutableScoreOnServer,
-				callbackQueue: .global(qos: .background)
-			)
+        let expectation1 = XCTestExpectation(description: "Save object1")
+        let expectation2 = XCTestExpectation(description: "Save object2")
+        DispatchQueue.concurrentPerform(iterations: 1) { _ in
+            self.saveAsync(
+                score: score,
+                scoreOnServer: immutableScoreOnServer,
+                callbackQueue: .global(qos: .default),
+                expectation1: expectation1,
+                expectation2: expectation2
+            )
         }
+        wait(for: [expectation1, expectation2], timeout: 20.0)
     }
     #endif
 
@@ -1307,12 +1318,23 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
             return MockURLResponse(data: encoded, statusCode: 200)
         }
 
-        self.saveAsync(score: score, scoreOnServer: scoreOnServer, callbackQueue: .main)
+        let expectation1 = XCTestExpectation(description: "Save object1")
+        let expectation2 = XCTestExpectation(description: "Save object2")
+        self.saveAsync(
+            score: score,
+            scoreOnServer: scoreOnServer,
+            callbackQueue: .main,
+            expectation1: expectation1,
+            expectation2: expectation2
+        )
+        wait(for: [expectation1, expectation2], timeout: 20.0)
     }
 
-    func updateAsync(score: GameScore, scoreOnServer: GameScore, callbackQueue: DispatchQueue) {
-
-        let expectation1 = XCTestExpectation(description: "Update object1")
+    func updateAsync(score: GameScore,
+                     scoreOnServer: GameScore,
+                     callbackQueue: DispatchQueue,
+                     expectation1: XCTestExpectation,
+                     expectation2: XCTestExpectation) {
 
         score.save(options: [], callbackQueue: callbackQueue) { result in
 
@@ -1340,7 +1362,6 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
             expectation1.fulfill()
         }
 
-        let expectation2 = XCTestExpectation(description: "Update object2")
         score.save(options: [.usePrimaryKey], callbackQueue: callbackQueue) { result in
 
             switch result {
@@ -1363,7 +1384,6 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
             }
             expectation2.fulfill()
         }
-        wait(for: [expectation1, expectation2], timeout: 20.0)
     }
 
     #if !os(Linux) && !os(Android) && !os(Windows) && !os(WASI)
@@ -1381,21 +1401,22 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
 		scoreOnServer = try scoreOnServer.getDecoder().decode(GameScore.self, from: encoded)
 		let immutableScoreOnServer = scoreOnServer
         MockURLProtocol.mockRequests { _ in
-            let delay = MockURLResponse.addRandomDelay(2)
+            let delay = TimeInterval.random(in: 0...0.2)
             return MockURLResponse(data: encoded, statusCode: 200, delay: delay)
         }
 
-        DispatchQueue.concurrentPerform(iterations: 3) { [weak self] _ in
-			guard let self else {
-				XCTFail("self should not be nil")
-				return
-			}
-			self.updateAsync(
-				score: immutableScore,
-				scoreOnServer: immutableScoreOnServer,
-				callbackQueue: .global(qos: .background)
-			)
+        let expectations1 = (0..<3).map { XCTestExpectation(description: "Update object1 \($0)") }
+        let expectations2 = (0..<3).map { XCTestExpectation(description: "Update object2 \($0)") }
+        DispatchQueue.concurrentPerform(iterations: expectations1.count) { index in
+            self.updateAsync(
+                score: immutableScore,
+                scoreOnServer: immutableScoreOnServer,
+                callbackQueue: .global(qos: .default),
+                expectation1: expectations1[index],
+                expectation2: expectations2[index]
+            )
         }
+        wait(for: expectations1 + expectations2, timeout: 20.0)
     }
     #endif
 
@@ -1419,7 +1440,16 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
         MockURLProtocol.mockRequests { _ in
             return MockURLResponse(data: encoded, statusCode: 200)
         }
-        self.updateAsync(score: score, scoreOnServer: scoreOnServer, callbackQueue: .main)
+        let expectation1 = XCTestExpectation(description: "Update object1")
+        let expectation2 = XCTestExpectation(description: "Update object2")
+        self.updateAsync(
+            score: score,
+            scoreOnServer: scoreOnServer,
+            callbackQueue: .main,
+            expectation1: expectation1,
+            expectation2: expectation2
+        )
+        wait(for: [expectation1, expectation2], timeout: 20.0)
     }
 
     func testDeleteCommand() {
@@ -1514,9 +1544,12 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
         }
     }
 
-    func deleteAsync(score: GameScore, scoreOnServer: GameScore, callbackQueue: DispatchQueue) {
+    func deleteAsync(score: GameScore,
+                     scoreOnServer: GameScore,
+                     callbackQueue: DispatchQueue,
+                     expectation1: XCTestExpectation,
+                     expectation2: XCTestExpectation) {
 
-        let expectation1 = XCTestExpectation(description: "Delete object1")
         score.delete(options: [], callbackQueue: callbackQueue) { result in
 
             if case let .failure(error) = result {
@@ -1525,7 +1558,6 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
             expectation1.fulfill()
         }
 
-        let expectation2 = XCTestExpectation(description: "Delete object2")
         score.delete(options: [.usePrimaryKey], callbackQueue: callbackQueue) { result in
 
             if case let .failure(error) = result {
@@ -1533,7 +1565,6 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
             }
             expectation2.fulfill()
         }
-        wait(for: [expectation1, expectation2], timeout: 20.0)
     }
 
     #if !os(Linux) && !os(Android) && !os(Windows) && !os(WASI)
@@ -1554,21 +1585,22 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
 		let immutableScoreOnServer = scoreOnServer
 
         MockURLProtocol.mockRequests { _ in
-            let delay = MockURLResponse.addRandomDelay(2)
+            let delay = TimeInterval.random(in: 0...0.2)
             return MockURLResponse(data: encoded, statusCode: 200, delay: delay)
         }
 
-        DispatchQueue.concurrentPerform(iterations: 3) { [weak self] _ in
-			guard let self else {
-				XCTFail("self should not be nil")
-				return
-			}
-			self.deleteAsync(
-				score: immutableScore,
-				scoreOnServer: immutableScoreOnServer,
-				callbackQueue: .global(qos: .background)
-			)
+        let expectations1 = (0..<3).map { XCTestExpectation(description: "Delete object1 \($0)") }
+        let expectations2 = (0..<3).map { XCTestExpectation(description: "Delete object2 \($0)") }
+        DispatchQueue.concurrentPerform(iterations: expectations1.count) { index in
+            self.deleteAsync(
+                score: immutableScore,
+                scoreOnServer: immutableScoreOnServer,
+                callbackQueue: .global(qos: .default),
+                expectation1: expectations1[index],
+                expectation2: expectations2[index]
+            )
         }
+        wait(for: expectations1 + expectations2, timeout: 20.0)
     }
     #endif
 
@@ -1594,7 +1626,16 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
         MockURLProtocol.mockRequests { _ in
             return MockURLResponse(data: encoded, statusCode: 200)
         }
-        self.deleteAsync(score: score, scoreOnServer: scoreOnServer, callbackQueue: .main)
+        let expectation1 = XCTestExpectation(description: "Delete object1")
+        let expectation2 = XCTestExpectation(description: "Delete object2")
+        self.deleteAsync(
+            score: score,
+            scoreOnServer: scoreOnServer,
+            callbackQueue: .main,
+            expectation1: expectation1,
+            expectation2: expectation2
+        )
+        wait(for: [expectation1, expectation2], timeout: 20.0)
     }
 
     func deleteAsyncError(score: GameScore, parseError: ParseError, callbackQueue: DispatchQueue) {
