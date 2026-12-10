@@ -6,7 +6,8 @@
 build/
 DerivedData/
 .swiftpm
-docs/
+docs/*
+!docs/design/
 
 ## Various settings
 *.pbxuser

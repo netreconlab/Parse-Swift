@@ -247,10 +247,12 @@ class ParsePointerTests: XCTestCase, @unchecked Sendable {
         }
     }
 
-    // swiftlint:disable:next function_body_length
-    func fetchAsync(score: Pointer<GameScore>, scoreOnServer: GameScore, callbackQueue: DispatchQueue) {
+    func fetchAsync(score: Pointer<GameScore>,
+                    scoreOnServer: GameScore,
+                    callbackQueue: DispatchQueue,
+                    expectation1: XCTestExpectation,
+                    expectation2: XCTestExpectation) {
 
-        let expectation1 = XCTestExpectation(description: "Fetch object1")
         score.fetch(options: [], callbackQueue: callbackQueue) { result in
 
             switch result {
@@ -277,7 +279,6 @@ class ParsePointerTests: XCTestCase, @unchecked Sendable {
             expectation1.fulfill()
         }
 
-        let expectation2 = XCTestExpectation(description: "Fetch object2")
         score.fetch(options: [.usePrimaryKey], callbackQueue: callbackQueue) { result in
 
             switch result {
@@ -303,7 +304,6 @@ class ParsePointerTests: XCTestCase, @unchecked Sendable {
             }
             expectation2.fulfill()
         }
-        wait(for: [expectation1, expectation2], timeout: 20.0)
     }
 
     func testEncodeEmbeddedPointer() throws {
@@ -361,17 +361,18 @@ class ParsePointerTests: XCTestCase, @unchecked Sendable {
             return MockURLResponse(data: encoded, statusCode: 200)
         }
 
-        DispatchQueue.concurrentPerform(iterations: 1) { [weak self] _ in
-			guard let self else {
-				XCTFail("self should not be nil")
-				return
-			}
-			self.fetchAsync(
-				score: pointer,
-				scoreOnServer: immutableScoreOnServer,
-				callbackQueue: .global(qos: .background)
-			)
+        let expectation1 = XCTestExpectation(description: "Fetch object1")
+        let expectation2 = XCTestExpectation(description: "Fetch object2")
+        DispatchQueue.concurrentPerform(iterations: 1) { _ in
+            self.fetchAsync(
+                score: pointer,
+                scoreOnServer: immutableScoreOnServer,
+                callbackQueue: .global(qos: .default),
+                expectation1: expectation1,
+                expectation2: expectation2
+            )
         }
+        wait(for: [expectation1, expectation2], timeout: 20.0)
     }
     #endif
 
@@ -398,7 +399,16 @@ class ParsePointerTests: XCTestCase, @unchecked Sendable {
         MockURLProtocol.mockRequests { _ in
             return MockURLResponse(data: encoded, statusCode: 200)
         }
-        self.fetchAsync(score: pointer, scoreOnServer: scoreOnServer, callbackQueue: .main)
+        let expectation1 = XCTestExpectation(description: "Fetch object1")
+        let expectation2 = XCTestExpectation(description: "Fetch object2")
+        self.fetchAsync(
+            score: pointer,
+            scoreOnServer: scoreOnServer,
+            callbackQueue: .main,
+            expectation1: expectation1,
+            expectation2: expectation2
+        )
+        wait(for: [expectation1, expectation2], timeout: 20.0)
     }
 
     @MainActor

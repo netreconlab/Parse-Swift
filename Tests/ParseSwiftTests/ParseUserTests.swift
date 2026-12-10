@@ -2042,9 +2042,12 @@ class ParseUserTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:thi
         XCTAssertNil(saved.ACL)
     }
 
-    func updateAsync(user: User, userOnServer: User, callbackQueue: DispatchQueue) {
+    func updateAsync(user: User,
+                     userOnServer: User,
+                     callbackQueue: DispatchQueue,
+                     expectation1: XCTestExpectation,
+                     expectation2: XCTestExpectation) {
 
-        let expectation1 = XCTestExpectation(description: "Update user1")
         user.save(options: [], callbackQueue: callbackQueue) { result in
 
             switch result {
@@ -2071,7 +2074,6 @@ class ParseUserTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:thi
             expectation1.fulfill()
         }
 
-        let expectation2 = XCTestExpectation(description: "Update user2")
         user.save(options: [.usePrimaryKey], callbackQueue: callbackQueue) { result in
 
             switch result {
@@ -2095,7 +2097,6 @@ class ParseUserTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:thi
             }
             expectation2.fulfill()
         }
-        wait(for: [expectation1, expectation2], timeout: 20.0)
     }
 
     #if !os(Linux) && !os(Android) && !os(Windows) && !os(WASI)
@@ -2120,21 +2121,22 @@ class ParseUserTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:thi
             return
         }
         MockURLProtocol.mockRequests { _ in
-            let delay = MockURLResponse.addRandomDelay(2)
+            let delay = TimeInterval.random(in: 0...0.2)
             return MockURLResponse(data: encoded, statusCode: 200, delay: delay)
         }
 
-        DispatchQueue.concurrentPerform(iterations: 3) { [weak self] _ in
-			guard let self else {
-				XCTFail("self should not be nil")
-				return
-			}
+        let expectations1 = (0..<3).map { XCTestExpectation(description: "Update user1 \($0)") }
+        let expectations2 = (0..<3).map { XCTestExpectation(description: "Update user2 \($0)") }
+        DispatchQueue.concurrentPerform(iterations: expectations1.count) { index in
             self.updateAsync(
-				user: immutableUser,
-				userOnServer: immutableUserOnServer,
-				callbackQueue: .global(qos: .background)
-			)
+                user: immutableUser,
+                userOnServer: immutableUserOnServer,
+                callbackQueue: .global(qos: .default),
+                expectation1: expectations1[index],
+                expectation2: expectations2[index]
+            )
         }
+        wait(for: expectations1 + expectations2, timeout: 20.0)
     }
     #endif
 
