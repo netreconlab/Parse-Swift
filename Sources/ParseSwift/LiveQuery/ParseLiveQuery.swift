@@ -830,6 +830,20 @@ extension ParseLiveQuery {
         }
     }
 
+    /// Starts the task that replaced a failed one. If no new run has started since `run`,
+    /// the failure counts as one of that run's attempts and the retry waits out the backoff.
+    /// Otherwise a user's `open()` started a new run while the failed task was still current
+    /// and did nothing, because the client still looked connected. The new task is then
+    /// started right away as that run's first attempt, and nothing is counted.
+    func reconnectAfterFailure(ofRun run: Int) async {
+        guard isCurrentRun(run) else {
+            let resume = makeBackoffRetry()
+            await resume()
+            return
+        }
+        open(isUserWantsToConnect: false, ifRun: run) { _ in }
+    }
+
     /// Manually disconnect from the `ParseLiveQuery` Server.
     ///
     /// The connection is closed whatever its current status, so a client that is
@@ -855,8 +869,12 @@ extension ParseLiveQuery {
     public func reconnect() async {
 		startNewRun()
 		await replaceTask()
+		// Bound to the task this call installed: it does nothing if that task was
+		// already started or replaced, so a failure handler that started it first
+		// is not followed by a second start that counts an attempt.
+		let resume = makeBackoffRetry()
 		Task {
-			await self.resumeTaskIfNotClosed()
+			await resume()
 		}
     }
 

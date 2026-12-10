@@ -1258,6 +1258,72 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         await client.close()
     }
 
+    func testFailureFromOldRunStartsReplacementWithoutCountingAttempt() async throws {
+        let client = try await quietClient()
+        guard let deadTask = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        // The socket died while the client still reads as connected. A failure
+        // handler reads the current run, then waits to create the new task.
+        await client.setStatus(.connected)
+        let oldRun = client.run
+        // Meanwhile a user's open, or a new subscription, starts a new run. The client
+        // still looks connected, so this open does nothing to the dead task.
+        client.open { _ in }
+        XCTAssertNotEqual(client.run, oldRun)
+        XCTAssertTrue(client.task === deadTask)
+
+        // The handler replaces the dead task whatever the run.
+        let isReplaced = await client.replaceTask(expected: deadTask)
+        XCTAssertTrue(isReplaced)
+        guard let task = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        XCTAssertFalse(task === deadTask)
+        XCTAssertEqual(task.state, .suspended)
+        // Unregistered so its socket events do not reach the client during the test.
+        await URLSession.liveQuery.removeTask(task)
+        let attempts = client.attempts
+
+        // The run is stale, so the new task starts at once and nothing is counted.
+        await client.reconnectAfterFailure(ofRun: oldRun)
+
+        XCTAssertNotEqual(task.state, .suspended)
+        XCTAssertEqual(client.attempts, attempts)
+        XCTAssertTrue(client.task === task)
+        await client.close()
+    }
+
+    func testFailureInSameRunCountsAttempt() async throws {
+        let client = try await quietClient()
+        guard let deadTask = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        await client.setStatus(.connecting)
+        client.open { _ in }
+        let run = client.run
+        let isReplaced = await client.replaceTask(expected: deadTask)
+        XCTAssertTrue(isReplaced)
+        guard let task = client.task else {
+            XCTFail("Should have a task")
+            return
+        }
+        await URLSession.liveQuery.removeTask(task)
+        let attempts = client.attempts
+
+        // No new run started, so the failure counts as one of its attempts
+        // and the new task waits out the backoff.
+        await client.reconnectAfterFailure(ofRun: run)
+
+        // Only the count is checked: the backoff can be 0 s, so the retry may
+        // already have resumed the task.
+        XCTAssertEqual(client.attempts, attempts + 1)
+        await client.close()
+    }
+
     func testAutomaticOpenFromOldRunDoesNotCountAttempt() async throws {
         let client = try await quietClient()
         guard let task = client.task else {

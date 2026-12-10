@@ -39,17 +39,20 @@ extension ParseLiveQuery: LiveQuerySocketDelegate {
                 _ = self.setSocketStatus(.socketNotEstablished, ifCurrent: task)
                 return
             }
-            // Bind the retry to the run that owned the closed task, so a user's `open()`
-            // or `reconnect()` that starts meanwhile is not charged for this failure.
+            // Read the current run, so a user's `open()` or `reconnect()` that starts
+            // while the new task is created is not charged for this failure.
             let run = self.run
             // Replace the closed task, which also sets `.socketNotEstablished`. A failed
             // receive on the same task does the same, so whichever runs first schedules
-            // the one retry and the other does nothing.
-            guard await self.replaceTask(expected: task, ifRun: run) else {
+            // the one retry and the other does nothing. The swap is bound to the task
+            // only: a user's `open()` that starts a run while this task is still current
+            // does nothing, because the client still looks connected, so the dead task
+            // must be replaced whatever the run.
+            guard await self.replaceTask(expected: task) else {
                 return
             }
             // Try to reconnect
-            self.open(isUserWantsToConnect: false, ifRun: run) { _ in }
+            await self.reconnectAfterFailure(ofRun: run)
         }
     }
 
@@ -194,16 +197,19 @@ extension ParseLiveQuery: LiveQuerySocketDelegate {
 				  self.task === failedTask else {
 				return
 			}
-			// Bind the retry to the run that owned the failed task, so a user's `open()`
-			// or `reconnect()` that starts meanwhile is not charged for this failure.
+			// Read the current run, so a user's `open()` or `reconnect()` that starts
+			// while the new task is created is not charged for this failure.
 			let run = self.run
 			// Replace the failed task rather than waiting for it to report
-			// `.completed`, so the reconnect never resumes it. Do nothing if
-			// `close()`, `reconnect()` or a new run replaced it in the meantime.
-			guard await self.replaceTask(expected: failedTask, ifRun: run) else {
+			// `.completed`, so the reconnect never resumes it. The swap is bound to
+			// the task only: a user's `open()` that starts a run while this task is
+			// still current does nothing, because the client still looks connected,
+			// so the dead task must be replaced whatever the run. Do nothing if
+			// `close()` or `reconnect()` replaced it in the meantime.
+			guard await self.replaceTask(expected: failedTask) else {
 				return
 			}
-			self.open(isUserWantsToConnect: false, ifRun: run) { _ in }
+			await self.reconnectAfterFailure(ofRun: run)
 		}
 	}
 
