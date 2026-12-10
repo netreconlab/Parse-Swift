@@ -48,13 +48,7 @@ promise to the developers who adopt it, not a current state of affairs.
   encoded is the wire contract with Parse Server; treat changes to it as
   breaking until shown otherwise.
 - **Push notifications** (`ParsePush`, `Sources/ParseSwift/Types/ParsePushPayload`)
-  have a longer wire contract. Parse Server reads some fields of `data` itself
-  (`PushController` and `PushWorker` read `data.badge`).
-  `parse-server-push-adapter` (`src/APNS.js`) turns `data` into an APNs
-  request and fills in defaults such as the `alert` push type and the topic
-  suffix. `@parse/node-apn` sets the rest, such as a priority of 10. Read those
-  sources before changing how a push is encoded, and state the minimum adapter
-  and Parse Server versions a change needs. Three sources read
+  have a longer wire contract than the encoding alone. Three sources read
   what the SDK sends:
   - Parse Server reads some fields of `data` itself. `PushController` reads
     `data.badge` to update the installations, and `PushWorker` replaces an
