@@ -23,7 +23,7 @@ import Foundation
  priority, node-apn sends 10, and the system limits how many priority 10 updates an app receives.
 
  The payload has no `badge` or `sound`. A Live Activity push does not badge the app icon, and Apple
- places the sound of a Live Activity alert inside `alert`, which `ParsePushAppleAlert` does not support yet.
+ places the sound of a Live Activity alert inside `alert`, so set it with `ParsePushAppleAlert.sound`.
  */
 public struct ParsePushPayloadAppleLiveActivity: ParsePushApplePayload {
 

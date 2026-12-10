@@ -171,7 +171,8 @@ pushToStartInstallation.save(options: [.usePrimaryKey]) { result in
  `init(event:timestamp:)`. The timestamp defaults to the current time.
 
  A start event also needs the attributes, the name of your `ActivityAttributes`
- type, the first content state, and an alert.
+ type, the first content state, and an alert. A Live Activity alert carries its
+ own `sound`; use `default` or the name of a sound file in your app's bundle.
  */
 var startPayload = ParsePushPayloadAppleLiveActivity(event: .start)
     .setAttributes(GameAttributes(homeTeam: "Lions", awayTeam: "Tigers"))
@@ -179,6 +180,7 @@ var startPayload = ParsePushPayloadAppleLiveActivity(event: .start)
 startPayload.attributesType = "GameAttributes"
 var startAlert = ParsePushAppleAlert(body: "The game has started!")
 startAlert.title = "Lions vs Tigers"
+startAlert.sound = "default"
 startPayload.alert = startAlert
 
 /*:

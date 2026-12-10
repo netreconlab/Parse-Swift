@@ -190,7 +190,7 @@
 			@Step {
 				Start a Live Activity with a push notification.
 				
-				A start event needs a push-to-start token, which your app receives from `Activity.pushToStartTokenUpdates` and saves on an installation. Create the payload with the `.start` event, pass your attributes with `setAttributes(_:)`, set `attributesType` to the name of your `ActivityAttributes` type (not its `ContentState`), and include the initial content state and an alert. On iOS 18 and later, set `inputPushToken` to 1 so the system creates a push token for the new Live Activity, or set `inputPushChannel` to have it listen on a broadcast channel.
+				A start event needs a push-to-start token, which your app receives from `Activity.pushToStartTokenUpdates` and saves on an installation. Create the payload with the `.start` event, pass your attributes with `setAttributes(_:)`, set `attributesType` to the name of your `ActivityAttributes` type (not its `ContentState`), and include the initial content state and an alert. A Live Activity alert carries its own `sound`. On iOS 18 and later, set `inputPushToken` to 1 so the system creates a push token for the new Live Activity, or set `inputPushChannel` to have it listen on a broadcast channel.
 				
 				@Code(name: "LiveActivityPush.swift", file: 21-cloud-push-27-live-activity-start.swift)
 			}

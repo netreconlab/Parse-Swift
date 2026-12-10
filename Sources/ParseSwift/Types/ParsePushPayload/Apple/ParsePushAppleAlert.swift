@@ -83,6 +83,16 @@ public struct ParsePushAppleAlert: ParseTypeable {
      Content of Your Remote Notifications](https://developer.apple.com/library/archive/documentation/NetworkingInternet/Conceptual/RemoteNotificationsPG/CreatingtheNotificationPayload.html#//apple_ref/doc/uid/TP40008194-CH10-SW9) for more information.
      */
     public var actionLocKey: String?
+    /**
+     The name of a sound file in your app's main bundle or in the `Library/Sounds` folder
+     of your app's container, played when a Live Activity push shows its alert.
+     Specify `default` to play the system sound.
+     For more information, see Apple's [documentation](https://developer.apple.com/documentation/activitykit/starting-and-updating-live-activities-with-activitykit-push-notifications).
+     - note: Only Live Activity pushes, such as `ParsePushPayloadAppleLiveActivity`, read the sound
+     from the alert. For other notifications, set the sound on the payload, for example with
+     `ParsePushPayloadApple.setSound(_:)`.
+     */
+    public var sound: String?
 
     /// Create an empty alert.
     public init() {}
@@ -102,6 +112,6 @@ public struct ParsePushAppleAlert: ParseTypeable {
         case locKey = "loc-key"
         case locArgs = "loc-args"
         case actionLocKey = "action-loc-key"
-        case title, subtitle, body, action
+        case title, subtitle, body, action, sound
     }
 }

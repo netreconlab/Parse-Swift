@@ -146,4 +146,38 @@ class ParsePushPayloadAppleLiveActivityTests: XCTestCase, @unchecked Sendable {
         let alert = try XCTUnwrap(aps["alert"] as? [String: Any])
         XCTAssertEqual(alert["body"] as? String, "hello world")
     }
+
+    func testAlertSoundIsSentInsideAlert() throws {
+        var alert = ParsePushAppleAlert(body: "The game has started!")
+        alert.sound = "chime.aiff"
+        var payload = ParsePushPayloadAppleLiveActivity(event: .start, timestamp: 1685952000)
+        payload.alert = alert
+        let data = try encodedSendData(ParsePush(payload: payload))
+        XCTAssertNil(data["sound"])
+        let aps = try XCTUnwrap(data["aps"] as? [String: Any])
+        XCTAssertNil(aps["sound"])
+        let encodedAlert = try XCTUnwrap(aps["alert"] as? [String: Any])
+        XCTAssertEqual(encodedAlert["body"] as? String, "The game has started!")
+        XCTAssertEqual(encodedAlert["sound"] as? String, "chime.aiff")
+
+        // The sound reads back from the format stored in `_PushStatus`.
+        let notification = ParsePushAppleNotification(payload: payload)
+        let encoded = try ParseCoding.jsonEncoder().encode(notification)
+        let decoded = try ParseCoding.jsonDecoder().decode(ParsePushPayloadAppleLiveActivity.self, from: encoded)
+        XCTAssertEqual(decoded.alert?.sound, "chime.aiff")
+        XCTAssertEqual(decoded, payload)
+    }
+
+    func testAlertSoundIsOmittedWhenNil() throws {
+        let alert = ParsePushAppleAlert(body: "hello")
+        let encoded = try ParseCoding.jsonEncoder().encode(alert)
+        XCTAssertEqual(String(decoding: encoded, as: UTF8.self), "{\"body\":\"hello\"}")
+        guard let jsonData = "{\"body\":\"hello\",\"sound\":\"default\"}".data(using: .utf8) else {
+            XCTFail("Should have unwrapped")
+            return
+        }
+        let decoded = try ParseCoding.jsonDecoder().decode(ParsePushAppleAlert.self, from: jsonData)
+        XCTAssertEqual(decoded.sound, "default")
+        XCTAssertEqual(decoded.body, "hello")
+    }
 }
