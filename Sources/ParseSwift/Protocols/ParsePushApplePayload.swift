@@ -77,6 +77,10 @@ public protocol ParsePushAppleHeader {
  A protocol for an Apple push notification payload that can be sent with `ParsePush`.
  When sent, the payload is encoded under `aps` and the `ParsePushAppleHeader` fields are
  placed next to it. See `ParsePushPayloadApple` and `ParsePushPayloadAppleLiveActivity`.
+ - note: `ParsePushPayloadApple` sends its `badge` next to `aps`, where Parse Server reads it
+ to update the `badge` of each installation and to resolve `incrementBadge()`. A `badge` in your
+ own type is encoded inside `aps` and delivered as is, so Parse Server does not update the
+ installations and cannot resolve an `Increment`. Send a number, or use `ParsePushPayloadApple`.
  */
 public protocol ParsePushApplePayload: ParsePushApplePayloadable, ParsePushAppleHeader {
     /**

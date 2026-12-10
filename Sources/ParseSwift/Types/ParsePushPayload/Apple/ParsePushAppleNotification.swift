@@ -17,6 +17,7 @@ import Foundation
  update the `badge` of each installation and to replace an `Increment` with the new count.
  The adapter then copies the number into `aps`. The keys are encoded in sorted order, so
  `aps` comes before `badge` and the adapter does not replace the badge it copied.
+ Only the badge of a `ParsePushPayloadApple` is moved; see `ParsePushAppleBadgeable`.
  */
 struct ParsePushAppleNotification<P: ParsePushApplePayload>: ParsePushAppleHeader, ParsePushPayloadable {
 
@@ -105,14 +106,14 @@ struct ParsePushAppleNotification<P: ParsePushApplePayload>: ParsePushAppleHeade
 /**
  An Apple payload that stores a `badge`. `ParsePushAppleNotification` moves the badge
  out of `aps` and next to it when the payload is sent, and back when it is decoded.
+ Only `ParsePushPayloadApple` conforms. The protocol is internal on purpose: a badge in
+ another `ParsePushApplePayload` type stays inside `aps`, as `ParsePushApplePayload` documents.
  */
 protocol ParsePushAppleBadgeable {
     var badge: AnyCodable? { get set }
 }
 
 extension ParsePushPayloadApple: ParsePushAppleBadgeable {}
-
-extension ParsePushPayloadAppleLiveActivity: ParsePushAppleBadgeable {}
 
 /// The keys used to detect `data` that is in the `ParsePushAppleNotification` format.
 enum ParsePushAppleNotificationKey: String, CodingKey {

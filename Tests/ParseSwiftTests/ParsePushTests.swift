@@ -249,6 +249,16 @@ class ParsePushTests: XCTestCase, @unchecked Sendable {
         XCTAssertNotNil(aps["alert"])
     }
 
+    func testSendCommandEncodesApsBeforeBadge() throws {
+        // The adapter assigns `aps` and then copies `badge` into it, so `aps` must come first.
+        let applePayload = ParsePushPayloadApple(body: "Hello from ParseSwift!")
+            .setBadge(1)
+        let body = try encodedSendBody(ParsePush(payload: applePayload))
+        let apsIndex = try XCTUnwrap(body.range(of: "\"aps\"")?.lowerBound)
+        let badgeIndex = try XCTUnwrap(body.range(of: "\"badge\"")?.lowerBound)
+        XCTAssertLessThan(apsIndex, badgeIndex)
+    }
+
     func testSendCommandWrapsApplePayloadWithDefaults() throws {
         let applePayload = ParsePushPayloadApple(body: "Hello from ParseSwift!")
         let push = ParsePush(payload: applePayload, expirationInterval: 7)
