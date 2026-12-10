@@ -1,83 +1,172 @@
 # CLAUDE.md
 
-<!-- Replace every TODO. The code reviewer checks pull requests against this
-     file, so specific beats long. -->
-
 ## Project overview
 
-TODO: What this app is and who it is for, in two or three sentences.
+ParseSwift is a pure-Swift SDK for [Parse Server](https://github.com/parse-community/parse-server),
+used by app developers on Apple platforms and by server-side Swift developers
+writing Cloud Code. It is a library, not an app: everything `public` is API
+that other people's code depends on.
 
-- **Platforms / deployment targets:** TODO (e.g. iOS 18, macOS 15)
-- **Xcode version:** TODO
-- **Swift language mode:** TODO (e.g. Swift 6, strict concurrency complete)
-- **UI framework:** SwiftUI
-- **Persistence:** TODO (SwiftData / Core Data / files / none)
-- **Dependencies:** TODO (Swift Package Manager; list the important ones)
+- **Platforms:** iOS 13, macCatalyst 13, macOS 10.15, tvOS 13, watchOS 6,
+  visionOS, Linux, Android, Windows
+- **Swift:** Swift 6 language mode (`Package.swift`, tools 6.0), with a
+  Swift 5.10 manifest kept alongside it (`Package_5_10.swift`)
+- **Distribution:** Swift Package Manager, and CocoaPods as `ParseSwiftOG`
+- **Dependencies:** none. See the next section.
+
+## Zero dependencies
+
+ParseSwift has no third-party dependencies and must stay that way. This is a
+promise to the developers who adopt it, not a current state of affairs.
+
+- Never add a package to `Package.swift`, `Package_5_10.swift`, or the
+  podspec, for the library target or the test target. `dependencies: []`
+  stays empty.
+- Do not vendor or copy in third-party source to get around this.
+- Use only the Swift standard library, Foundation (and `FoundationNetworking`
+  off Apple platforms), and system frameworks behind `#if canImport(...)`.
+- If a task seems to need a dependency, stop and say so. The answer is to
+  implement what is needed here or to leave the feature out, and that is the
+  maintainer's call.
+- In review, a pull request that adds a dependency is a blocking finding.
 
 ## Architecture
 
-TODO: The key decisions and the reason for each. For example:
+- **Protocol-oriented.** Developers conform their own value types to
+  `ParseObject`, `ParseUser`, `ParseInstallation`, `ParseSession`,
+  `ParseRole`, `ParseCloudable`, and similar protocols. Behavior is added in
+  protocol extensions, not base classes.
+- **Three forms of each network call.** A completion-handler version in the
+  main file, an async/await version in `+async.swift`, and a Combine
+  publisher in `+combine.swift`. The async and Combine versions wrap the
+  completion-handler one. A new or changed call is added in all three, with
+  tests for each.
+- **Networking** goes through `API.Command` and its relatives in
+  `Sources/ParseSwift/API`, over `URLSession`. No call builds its own
+  request.
+- **Encoding** goes through `ParseCoding` and `ParseEncoder`. How objects are
+  encoded is the wire contract with Parse Server; treat changes to it as
+  breaking until shown otherwise.
+- **Storage** is the Keychain on Apple platforms and an in-memory or
+  developer-supplied store elsewhere (`Sources/ParseSwift/Storage`).
+- **LiveQuery** uses `URLSessionWebSocketTask` (`Sources/ParseSwift/LiveQuery`).
+- **SwiftUI** is supported through the view models (`CloudViewModel`,
+  `QueryViewModel`, `Subscription`), which run on the `@MainActor`.
 
-- TODO: App structure (e.g. feature folders, MVVM with `@Observable` view models)
-- TODO: Data layer (e.g. SwiftData store behind a repository protocol)
-- TODO: Networking (e.g. one `APIClient` actor, async/await)
-- TODO: How dependencies are injected
+Source layout under `Sources/ParseSwift`: `API`, `Authentication`, `Coding`,
+`Extensions`, `InternalObjects`, `LiveQuery`, `Objects`, `Protocols`,
+`Storage`, `Types`, and the DocC catalog `Documentation.docc`.
 
-## Build and test
+## Cross-platform rules
+
+Code that compiles in Xcode can still break Linux, Android, or Windows.
+
+- Networking files need
+  `#if canImport(FoundationNetworking)` / `import FoundationNetworking` / `#endif`.
+- Combine, SwiftUI, Security, CoreLocation, UIKit, and other Apple-only
+  frameworks go behind `#if canImport(...)`, with the rest of the library
+  still working without them.
+- The minimum OS versions above are supported. Newer API needs
+  `@available` or `#available` and a fallback.
+- Avoid Objective-C runtime features and Apple-only Foundation API in shared
+  code.
+
+## Public API and compatibility
+
+- Keep access control as narrow as works. Every addition, change, or removal
+  of `public` API is called out in the pull request description.
+- Removing or renaming public API, changing a signature or a default, or
+  changing encoded output is a breaking change: mark the title with `!` and
+  list it under "Breaking Changes" in the changelog. Prefer deprecating
+  with `@available(*, deprecated, ...)` first.
+- Public types are `Sendable` where they can be. Do not add
+  `@unchecked Sendable`, `nonisolated(unsafe)`, or `@preconcurrency` without
+  a comment explaining why it is safe.
+- All public API has documentation comments. New features also get a
+  Playground page or an addition to one (`ParseSwift.playground`), and a
+  DocC tutorial update where one covers the feature.
+
+## Testing and CI
+
+- **CI builds and tests every pull request** (`.github/workflows/ci.yml`):
+  Xcode builds for iOS, tvOS, watchOS, macOS, and visionOS; `swift test` on
+  macOS, Linux, and Windows; an Android build; a documentation build; and
+  CocoaPods lint. Relay never builds the project or runs its tests; CI
+  is the source of truth for both.
+- **Test framework:** XCTest, in `Tests/ParseSwiftTests`. Follow the existing
+  file naming: `<Type>Tests.swift`, `<Type>AsyncTests.swift`,
+  `<Type>CombineTests.swift`.
+- **No test talks to a real server.** Network responses are mocked with
+  `MockURLProtocol` (`Tests/ParseSwiftTests/NetworkMocking`).
+- Every change comes with tests, and coverage should not drop (Codecov
+  reports on each pull request).
+- **Zero warnings.** The SDK builds without warnings; fix any your change
+  introduces.
+- **SwiftLint** uses `.swiftlint.yml`. Do not disable or weaken a rule to get
+  a change through.
+
+To run locally:
 
 ```bash
-# TODO: replace scheme and destination
-xcodebuild -workspace Parse.xcworkspace -scheme ParseSwift -destination 'platform=iOS Simulator,name=iPhone 16' build
-xcodebuild -workspace Parse.xcworkspace -scheme ParseSwift -destination 'platform=iOS Simulator,name=iPhone 16' test
+swift test
+xcodebuild -workspace Parse.xcworkspace -scheme ParseSwift -destination 'platform=macOS' test
 ```
-
-- **Test framework:** TODO (Swift Testing / XCTest)
-- Run the relevant test command before claiming a task is done.
 
 ## Swift conventions
 
-- Follow modern SwiftUI patterns.
-- Prefer Swift Concurrency (async/await) over completion handlers.
-- Do not silence concurrency diagnostics with `@unchecked Sendable`,
-  `nonisolated(unsafe)`, or `@preconcurrency` without a comment explaining
-  why it is safe.
-- Prefer structures over classes (value types over reference types) for
-  concrete data structures, unless reference semantics or subclassing is
-  necessary.
-- Prefer protocol-oriented design over class inheritance; use classes only
-  where a reference type is required.
-- Mark classes `final` unless inheritance is intended.
-- Use dependency injection for testability.
-- Keep view models on `@MainActor` and use `@Observable` or `ObservableObject`.
-- No force unwraps, `try!`, or `as!` outside tests and previews.
-- Use `Logger` (os), not `print`, for diagnostics.
-- New logic comes with tests. New screens come with a `#Preview`.
+- Prefer structures over classes for data. Use a class or an actor only
+  where reference semantics or isolation is required, and mark classes
+  `final` unless inheritance is intended.
+- Prefer protocol-oriented design over class inheritance.
+- New asynchronous work uses Swift Concurrency; the completion-handler and
+  Combine forms stay for compatibility.
+- Completion handlers that can be called from another thread are
+  `@Sendable`, and a `callbackQueue` parameter is honored where the
+  surrounding API takes one.
+- Errors surface as `ParseError`. Do not swallow an error or replace it with
+  a generic one.
+- No force unwraps, `try!`, or `as!` outside tests.
+- Do not log tokens, session data, keys, or request bodies.
+- Match the surrounding file's style and indentation.
 
-## Accessibility and localization
+## Security and privacy
 
-- Every interactive control has an accessibility label; layouts support
-  Dynamic Type.
-- User-facing strings are localized through the String Catalog.
-- **Supported languages:** TODO
+This SDK handles session tokens, credentials, and, in some adopting apps,
+health data.
 
-## Data and dependencies
+- Credentials and session tokens are stored only through the Keychain or the
+  configured store, never in `UserDefaults` or files.
+- The primary key (`primaryKey`, formerly the master key) is for server-side
+  use only. Do not add a code path that sends it from a client by default.
+- A change that makes the SDK use a new "required reason" API or collect a
+  new kind of data needs a matching update to `PrivacyInfo.xcprivacy`.
+- Tests and examples use invented data and placeholder keys.
+- Report vulnerabilities as `SECURITY.md` describes, not in a public issue.
 
-- Changes to persisted models include a migration path.
-- New Swift packages need a reason in the PR description and a pinned
-  version or range. `Package.resolved` is committed.
-- Secrets never go in source, plists, or committed xcconfig files.
-  TODO: where they come from instead.
+## Files that change together
+
+- `Package.swift` and `Package_5_10.swift`: targets, resources, and platforms
+  stay in step.
+- `ParseSwiftOG.podspec` and `ParseSwiftOG.podtemplate`: deployment targets
+  and Swift versions match the package. The podspec is generated from the
+  template, so a change goes in both.
+- The version in `ParseConstants.swift` and the podspec is set by the release
+  process (`Scripts/update_build`); do not change it in a feature pull
+  request.
 
 ## Pull requests and commits
 
 Pull request titles follow
 [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/):
-`<type>[(scope)][!]: <description>`, for example
-`feat(onboarding): add passkey sign-in`.
+`<type>[!]: <description>`, for example
+`fix: decode pointers nested in arrays`.
 
 - Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`,
   `ci`, `chore`, `revert`. Add `!` before the colon for a breaking change.
-- Scopes used in this project: TODO (e.g. feature or target names).
+- This project does not use scopes.
+- The description is present tense, lower case, with no trailing period and
+  no abbreviations (`LiveQuery`, not `LQ`). It becomes the changelog entry,
+  so it must make sense on its own.
 - PRs are squash-merged, so the title becomes the commit message. The review
   workflow renames a title that does not conform.
 - Reference the issue a PR resolves (`Closes #12`) so the reviewer can check
@@ -86,25 +175,33 @@ Pull request titles follow
 ## CHANGELOG.md
 
 Every pull request with a user-facing change adds an entry to `CHANGELOG.md`
-in the same PR, under the unreleased section at the top, in the style of the
-entries already there.
+in the same PR, under `### main` at the top.
 
+- Put it under the matching heading, adding the heading if it is not there
+  yet: `__Breaking Changes__`, `__New features__`, `__Improvements__`, or
+  `__Fixes__`.
+- Use the form of the existing entries:
+  `* Description of the change ([#123](https://github.com/netreconlab/Parse-Swift/pull/123)), thanks to [Name](https://github.com/handle).`
 - Needs an entry: `feat`, `fix`, `perf`, and any breaking change (`!`).
 - No entry needed: `docs`, `style`, `refactor`, `test`, `build`, `ci`,
-  `chore`, unless users would notice the change.
+  `chore`, unless developers using the SDK would notice the change.
 
-## Quirks and gotchas
+## Relay: reviews and tasks
 
-TODO: Anything that has bitten someone before.
+Relay is this organization's AI reviewer and engineer.
 
-## Code review
-
-Pull requests are reviewed automatically by Claude
-(`.github/workflows/claude-code-review.yml`). The reviewer's standards and
-voice are defined in `.github/claude/swift-reviewer.md`; the conventions above are
-what it checks against. It reviews by reading; building and testing are left
-to the CI checks. Mention `@claude` in a PR or issue comment to ask a
-follow-up question or request another review.
+- **Reviews.** Pull requests from branches of this repository are reviewed
+  automatically (`.github/workflows/relay-review.yml`). A maintainer can add
+  the `relay-review` label to request another review. Relay reviews by
+  reading; building and testing are left to the CI checks.
+- **Tasks.** A maintainer assigns work with `/relay <task>` in an issue or PR
+  comment, or the `relay-task` label on an issue
+  (`.github/workflows/relay-tasks.yml`). Relay posts a plan and its open
+  questions first (a design doc for coding tasks) and continues only after
+  `/relay approved`. Requests from people without write access are ignored.
+- **Roles.** `/relay as <role>: <task>` picks a role; `engineer` is the
+  default.
+- **Design docs** for approved work live in `docs/design/`.
 
 When reviewing, do not create or modify files, including `CHANGELOG.md`;
 suggest the entry to the author instead.
