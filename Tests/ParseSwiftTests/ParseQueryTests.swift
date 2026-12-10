@@ -924,15 +924,15 @@ class ParseQueryTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:th
 			MockURLResponse(data: encoded, statusCode: 200)
         }
 
-        let expectations = (0..<1).map { XCTestExpectation(description: "First object \($0)") }
-        DispatchQueue.concurrentPerform(iterations: expectations.count) { index in
+        let expectation = XCTestExpectation(description: "First object")
+        DispatchQueue.concurrentPerform(iterations: 1) { _ in
             self.firstAsync(
                 scoreOnServer: immutableScoreOnServer,
                 callbackQueue: .global(qos: .default),
-                expectation: expectations[index]
+                expectation: expectation
             )
         }
-        wait(for: expectations, timeout: 20.0)
+        wait(for: [expectation], timeout: 20.0)
     }
 
     func testFirstAsyncMainQueue() throws {
@@ -1098,15 +1098,15 @@ class ParseQueryTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:th
 			MockURLResponse(data: encoded, statusCode: 200)
         }
 
-        let expectations = (0..<1).map { XCTestExpectation(description: "Count object \($0)") }
-        DispatchQueue.concurrentPerform(iterations: expectations.count) { index in
+        let expectation = XCTestExpectation(description: "Count object")
+        DispatchQueue.concurrentPerform(iterations: 1) { _ in
             self.countAsync(
                 scoreOnServer: immutableScoreOnServer,
                 callbackQueue: .global(qos: .default),
-                expectation: expectations[index]
+                expectation: expectation
             )
         }
-        wait(for: expectations, timeout: 20.0)
+        wait(for: [expectation], timeout: 20.0)
     }
 
     func testCountAsyncMainQueue() throws {

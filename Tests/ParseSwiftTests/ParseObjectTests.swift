@@ -760,7 +760,6 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
         }
     }
 
-    // swiftlint:disable:next function_body_length
     func fetchAsync(score: GameScore,
                     scoreOnServer: GameScore,
                     callbackQueue: DispatchQueue,
@@ -843,18 +842,18 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
             return MockURLResponse(data: encoded, statusCode: 200)
         }
 
-        let expectations1 = (0..<1).map { XCTestExpectation(description: "Fetch object1 \($0)") }
-        let expectations2 = (0..<1).map { XCTestExpectation(description: "Fetch object2 \($0)") }
-        DispatchQueue.concurrentPerform(iterations: expectations1.count) { index in
+        let expectation1 = XCTestExpectation(description: "Fetch object1")
+        let expectation2 = XCTestExpectation(description: "Fetch object2")
+        DispatchQueue.concurrentPerform(iterations: 1) { _ in
             self.fetchAsync(
                 score: immutableScore,
                 scoreOnServer: immutableScoreOnServer,
                 callbackQueue: .global(qos: .default),
-                expectation1: expectations1[index],
-                expectation2: expectations2[index]
+                expectation1: expectation1,
+                expectation2: expectation2
             )
         }
-        wait(for: expectations1 + expectations2, timeout: 20.0)
+        wait(for: [expectation1, expectation2], timeout: 20.0)
     }
     #endif
 
@@ -1284,18 +1283,18 @@ class ParseObjectTests: XCTestCase, @unchecked Sendable { // swiftlint:disable:t
         }
 		let immutableScoreOnServer = scoreOnServer
 
-        let expectations1 = (0..<1).map { XCTestExpectation(description: "Save object1 \($0)") }
-        let expectations2 = (0..<1).map { XCTestExpectation(description: "Save object2 \($0)") }
-        DispatchQueue.concurrentPerform(iterations: expectations1.count) { index in
+        let expectation1 = XCTestExpectation(description: "Save object1")
+        let expectation2 = XCTestExpectation(description: "Save object2")
+        DispatchQueue.concurrentPerform(iterations: 1) { _ in
             self.saveAsync(
                 score: score,
                 scoreOnServer: immutableScoreOnServer,
                 callbackQueue: .global(qos: .default),
-                expectation1: expectations1[index],
-                expectation2: expectations2[index]
+                expectation1: expectation1,
+                expectation2: expectation2
             )
         }
-        wait(for: expectations1 + expectations2, timeout: 20.0)
+        wait(for: [expectation1, expectation2], timeout: 20.0)
     }
     #endif
 
