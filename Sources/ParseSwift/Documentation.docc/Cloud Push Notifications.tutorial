@@ -1,8 +1,8 @@
-@Tutorial(time: 30) {
+@Tutorial(time: 40) {
 	@Intro(title: "Cloud Push Notifications") {
 		Learn how to send push notifications from Parse Server using Cloud Code in your Swift applications.
 		
-		Cloud Push Notifications allow you to send messages to users' devices from your Parse Server. This is a server-side operation that requires the primary key and should only be performed in Cloud Code or trusted server environments. This tutorial covers creating push payloads for Apple Push Notification Service (APNS) and Firebase Cloud Messaging (FCM), targeting devices with queries or channels, managing badge counts, and checking push notification status.
+		Cloud Push Notifications allow you to send messages to users' devices from your Parse Server. This is a server-side operation that requires the primary key and should only be performed in Cloud Code or trusted server environments. This tutorial covers creating push payloads for Apple Push Notification Service (APNS) and Firebase Cloud Messaging (FCM), targeting devices with queries or channels, managing badge counts, starting, updating, and ending Live Activities, and checking push notification status.
 		
 		> Warning: This tutorial demonstrates server-level operations that require the use of the Parse Server primary key. **Never** use the primary key in client applications. Only use these APIs from secure, server-side Swift environments such as [ParseServerSwift](https://github.com/netreconlab/parse-server-swift), Vapor, Kitura, or other backend frameworks.
 		
@@ -149,6 +149,58 @@
 				Call `send()` to dispatch the notification to all channel subscribers. The process is identical to query-based notifications, returning a status ID for tracking.
 				
 				@Code(name: "CloudPushNotifications.swift", file: 21-cloud-push-12-send-channel.swift)
+			}
+		}
+	}
+	
+	@Section(title: "Start, update, and end Live Activities") {
+		@ContentAndMedia {
+			A Live Activity shows up-to-date information from your app on the Lock Screen and in the Dynamic Island. You can start, update, and end one with a push notification.
+			
+			Use `ParsePushPayloadAppleLiveActivity` for these pushes. ParseSwift sends the payload under `aps` with the `liveactivity` push type and a default priority of 5, which is the format the parse-server-push-adapter delivers to Apple. For the details Apple requires, see [Starting and updating Live Activities with ActivityKit push notifications](https://developer.apple.com/documentation/activitykit/starting-and-updating-live-activities-with-activitykit-push-notifications).
+			
+			> Important: A Live Activity has its own push token, which is not the device token your app registers for regular notifications. The parse-server-push-adapter sends to the `deviceToken` of each installation your query matches, so your app has to save the activity's push token on an installation your server can query. The examples below assume the app saves the token as the `deviceToken`, its bundle identifier as `appIdentifier`, `ios` as `deviceType`, and a custom `liveActivityId` key that identifies the activity.
+		}
+		
+		@Steps {
+			@Step {
+				Define `Codable` copies of your Live Activity types.
+				
+				Your app declares an `ActivityAttributes` type with a nested `ContentState`. The server does not need ActivityKit; it only needs `Codable` and `Sendable` types with the same property names and types, because ActivityKit decodes the JSON you send into your own types.
+				
+				@Code(name: "LiveActivityPush.swift", file: 21-cloud-push-24-live-activity-models.swift)
+			}
+			
+			@Step {
+				Create the payload for an update.
+				
+				Set the new content state with `setContentState(_:)`, set `event` to `.update`, and set `timestamp` to the current time in seconds since 1970. The system ignores an update whose timestamp is older than the one it already shows. The content state is encoded with the default `JSONEncoder` strategies, which is how ActivityKit decodes it, so a `Date` in it arrives as ActivityKit expects.
+				
+				@Code(name: "LiveActivityPush.swift", file: 21-cloud-push-25-live-activity-update-payload.swift)
+			}
+			
+			@Step {
+				Target the activity and send the update.
+				
+				Query the installations that hold the activity's push token, which your app receives from `Activity.pushTokenUpdates`. Leave `topic` empty so the parse-server-push-adapter can add the `.push-type.liveactivity` suffix to your app identifier. Then call `send()` as for any other push.
+				
+				@Code(name: "LiveActivityPush.swift", file: 21-cloud-push-26-live-activity-send-update.swift)
+			}
+			
+			@Step {
+				Start a Live Activity with a push notification.
+				
+				A start event needs a push-to-start token, which your app receives from `Activity.pushToStartTokenUpdates` and saves on an installation. Set `event` to `.start`, pass your attributes with `setAttributes(_:)`, set `attributesType` to the name of your `ActivityAttributes` type, and include the initial content state and an alert.
+				
+				@Code(name: "LiveActivityPush.swift", file: 21-cloud-push-27-live-activity-start.swift)
+			}
+			
+			@Step {
+				End a Live Activity.
+				
+				Set `event` to `.end` and send the final content state. Use `dismissalDate` to choose when the system removes the ended Live Activity from the Lock Screen. Without it, the system decides when to remove it.
+				
+				@Code(name: "LiveActivityPush.swift", file: 21-cloud-push-28-live-activity-end.swift)
 			}
 		}
 	}
