@@ -1,0 +1,206 @@
+name: Relay Review
+
+# Thin caller. The review logic, prompts, and art live in the organization's
+# private Relay repository and are fetched at run time, so this file rarely
+# needs to change.
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+  # Manual review: someone with write access adds the `relay-review` label to
+  # a PR. Runs from the default branch with this repo's secrets. PRs from
+  # forks are reviewed this way only if the RELAY_ALLOW_FORK_REVIEW variable
+  # is "true".
+  pull_request_target:
+    types: [labeled]
+
+# A new push or a new `relay-review` label replaces the review in progress.
+# Any other label gets a group of its own, so it cancels nothing.
+concurrency:
+  group: relay-review-${{ github.event.pull_request.number }}${{ github.event_name == 'pull_request_target' && github.event.label.name != 'relay-review' && format('-ignored-{0}', github.run_id) || '' }}
+  cancel-in-progress: true
+
+jobs:
+  # Adding a label takes only triage access, which is below write. Before any
+  # Relay credential exists, check with the default read-only token that the
+  # person who added `relay-review` has write access.
+  gate:
+    if: github.event_name == 'pull_request_target' && github.event.label.name == 'relay-review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      allowed: ${{ steps.check.outputs.allowed }}
+    steps:
+      - name: Check who added the label
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.event.sender.login }}
+        run: |
+          PERMISSION=$(gh api "repos/$REPO/collaborators/$ACTOR/permission" --jq .permission 2>/dev/null || echo unknown)
+          case "$PERMISSION" in
+            admin|maintain|write) allowed=true ;;
+            unknown) allowed=false
+              echo "::warning::Relay ignored the relay-review label: could not look up $ACTOR's permission." ;;
+            *) allowed=false
+              echo "::notice::Relay ignored the relay-review label: $ACTOR has '$PERMISSION' access, and write access is required." ;;
+          esac
+          echo "allowed=$allowed" >> "$GITHUB_OUTPUT"
+
+  review:
+    needs: gate
+    # Automatic for PRs from this repo. Fork PRs get no secrets on
+    # `pull_request`; they are reviewed only when labeled by someone with
+    # write access, and only where fork reviews have been switched on.
+    # `!cancelled()` lets this job run when the gate is skipped, which it is
+    # for every automatic review.
+    if: >-
+      !cancelled() &&
+      ((github.event_name == 'pull_request' &&
+        github.event.pull_request.draft == false &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.actor != 'dependabot[bot]') ||
+       (github.event_name == 'pull_request_target' &&
+        github.event.label.name == 'relay-review' &&
+        needs.gate.outputs.allowed == 'true' &&
+        (github.event.pull_request.head.repo.full_name == github.repository ||
+         vars.RELAY_ALLOW_FORK_REVIEW == 'true')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      RELAY_REPO: ${{ github.repository_owner }}/${{ vars.RELAY_REPO_NAME || 'relay' }}
+
+    steps:
+      # Two tokens: one that can only read the Relay repository, and one for
+      # this repository that can read code and write comments, nothing more.
+      # Claude gets the second.
+      - name: Token for the Relay repository
+        id: relay-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELAY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELAY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ vars.RELAY_REPO_NAME || 'relay' }}
+          permission-contents: read
+
+      - name: Token for this repository
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELAY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELAY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: write
+
+      # Automatic review: the PR's own commit at the workspace root.
+      - name: Checkout PR head
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      # Labeled review: the PR may be from a fork, so the trusted default
+      # branch goes at the root and the PR's code goes in pr-head/, where it
+      # is only ever read.
+      - name: Checkout default branch
+        if: github.event_name == 'pull_request_target'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      # checkout v7 refuses fork PR code on this trigger unless told
+      # otherwise. Here it is deliberate: a maintainer added the label, and
+      # the code lands in a subdirectory that is read, never run.
+      - name: Checkout PR head into pr-head/
+        if: github.event_name == 'pull_request_target'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          ref: ${{ github.event.pull_request.head.sha }}
+          # No `repository:` on purpose. GitHub serves a fork PR's head commit
+          # from this repository (refs/pull/N/head), so the fetch stays here
+          # and also works when the fork is private or has been deleted.
+          path: pr-head
+          persist-credentials: false
+          allow-unsafe-pr-checkout: true
+
+      # Files Claude Code would load as instructions must not come from the
+      # PR, at any depth, and neither may symlinks, which could stand in for
+      # them or point outside pr-head/.
+      - name: Remove agent instructions from pr-head/
+        if: github.event_name == 'pull_request_target'
+        run: |
+          find pr-head -type l -delete
+          find pr-head -name .git -prune -o -type d -name .claude -prune -exec rm -rf {} +
+          find pr-head -name .git -prune -o -type f \( -name CLAUDE.md -o -name CLAUDE.local.md -o -name AGENTS.md -o -name .mcp.json -o -name .claude.json \) -exec rm -f {} +
+
+      - name: Fetch Relay
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.RELAY_REPO }}
+          ref: ${{ vars.RELAY_REF || '' }}
+          token: ${{ steps.relay-token.outputs.token }}
+          path: .relay
+          fetch-depth: 1
+          persist-credentials: false
+
+      # Relay's files are moved out of the workspace so they can never be
+      # committed to, or read as part of, this repository.
+      - name: Prepare review
+        id: pre
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RELAY_ASSETS_REPO: ${{ vars.RELAY_ASSETS_REPO }}
+          RELAY_REVIEW_MODEL: ${{ vars.RELAY_REVIEW_MODEL }}
+          RELAY_REVIEW_EFFORT: ${{ vars.RELAY_REVIEW_EFFORT }}
+        run: |
+          RELAY_HOME="$RUNNER_TEMP/relay"
+          echo "RELAY_HOME=$RELAY_HOME" >> "$GITHUB_ENV"
+          export RELAY_HOME
+          rm -rf "$RELAY_HOME" && mv .relay "$RELAY_HOME"
+          "$RELAY_HOME/scripts/review.sh" pre
+
+      # continue-on-error so the outcome comment is always posted; the last
+      # step re-fails the job if the review failed.
+      - name: Run review
+        id: review
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.app-token.outputs.token }}
+          # Only the labeled path can reach a fork PR; a maintainer chose it.
+          allow_fork_prs: "true"
+          prompt: ${{ steps.pre.outputs.prompt }}
+          claude_args: ${{ steps.pre.outputs.claude_args }}
+
+      - name: Finish review
+        if: always() && steps.pre.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
+          REVIEW_OUTCOME: ${{ steps.review.outcome }}
+          RELAY_REVIEW_VERDICT: ${{ vars.RELAY_REVIEW_VERDICT }}
+        # Exits non-zero when the review failed, which fails the job.
+        run: '"$RELAY_HOME/scripts/review.sh" post'
