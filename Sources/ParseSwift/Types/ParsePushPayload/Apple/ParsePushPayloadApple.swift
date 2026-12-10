@@ -43,43 +43,27 @@ public struct ParsePushPayloadApple: ParsePushApplePayload {
     var badge: AnyCodable?
     var sound: AnyCodable?
 
-    /// The type of notification.
+    /// The type of notification. The value is sent as the `apns-push-type` header.
     /// For more details, see [Apple Documentation](https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns).
     public enum PushType: String, Codable, Sendable {
         /// Send as an alert.
         case alert
         /// Send as a background notification.
         case background
-        /// Send as a Push to Talk notification.
+        /// Send as a location query notification.
         case location
+        /// Send as a Voice-over-IP notification.
         case voip
+        /// Send as a watchOS complication notification.
         case complication
+        /// Send as a File Provider notification.
         case fileprovider
+        /// Send as a mobile device management notification.
         case mdm
+        /// Send as a Push to Talk notification.
         case pushtotalk
         /// Send as a Live Activity notification.
         case liveactivity
-
-        func appendRequiredInformationToTopic(
-            _ topic: String
-        ) -> String {
-            switch self {
-            case .location:
-                return "\(topic).location-query"
-            case .voip:
-                return "\(topic).voip"
-            case .complication:
-                return "\(topic).complication"
-            case .fileprovider:
-                return "\(topic).pushkit.fileprovider"
-            case .liveactivity:
-                return "\(topic).push-type.liveactivity"
-            case .pushtotalk:
-                return "\(topic).voip-ptt"
-            default:
-                return topic
-            }
-        }
     }
 
     enum CodingKeys: String, CodingKey {
@@ -97,6 +81,14 @@ public struct ParsePushPayloadApple: ParsePushApplePayload {
     public init() {}
 
     public init(from decoder: Decoder) throws {
+        // A push request sent by this SDK nests the payload under `aps` and keeps
+        // the header fields next to it, so decode that format when it is present.
+        let notificationValues = try decoder.container(keyedBy: ParsePushAppleNotificationKey.self)
+        if notificationValues.contains(.aps) {
+            let notification = try ParsePushAppleNotification<Self>(from: decoder)
+            self = notification.applyHeaders(to: notification.payload ?? Self())
+            return
+        }
         let values = try decoder.container(keyedBy: CodingKeys.self)
         do {
             alert = try values.decode(ParsePushAppleAlert.self, forKey: .alert)

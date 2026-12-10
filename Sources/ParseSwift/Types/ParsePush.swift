@@ -221,7 +221,7 @@ extension ParsePush {
             }
             guard let success = try? ParseCoding.jsonDecoder().decode(BooleanResponse.self,
                                                                       from: response.data).result else {
-                throw ParseError(code: .otherCause, message: "The server did not resturn a Boolean response")
+                throw ParseError(code: .otherCause, message: "The server did not return a Boolean response")
             }
             if success {
                 return response.statusId

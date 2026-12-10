@@ -109,12 +109,26 @@ public struct ParsePushPayloadAppleLiveActivity: ParsePushApplePayload {
         case category, sound, badge, alert, event, timestamp, attributes
     }
 
+    /// The lowest Live Activity priority, used by default.
+    static let defaultPriority = 5
+
     public init() {
         // Set to the lowest live activity priority by default.
-        priority = 5
+        priority = Self.defaultPriority
     }
 
     public init(from decoder: Decoder) throws {
+        // A push request sent by this SDK nests the payload under `aps` and keeps
+        // the header fields next to it, so decode that format when it is present.
+        let notificationValues = try decoder.container(keyedBy: ParsePushAppleNotificationKey.self)
+        if notificationValues.contains(.aps) {
+            let notification = try ParsePushAppleNotification<Self>(from: decoder)
+            self = notification.applyHeaders(to: notification.payload ?? Self())
+            return
+        }
+        // The priority is a header field and is not part of the `aps` payload,
+        // so keep the same default as `init()`.
+        priority = Self.defaultPriority
         let values = try decoder.container(keyedBy: CodingKeys.self)
         do {
             alert = try values.decode(ParsePushAppleAlert.self, forKey: .alert)

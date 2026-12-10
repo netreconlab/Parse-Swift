@@ -74,8 +74,6 @@ public protocol ParsePushApplePayloadable: ParsePushPayloadable {
      notification summary. See [relevanceScore](https://developer.apple.com/documentation/usernotifications/unnotificationcontent/3821031-relevancescore).
      */
     var relevanceScore: Double? { get set }
-
-    init()
 }
 
 public extension ParsePushApplePayloadable {
@@ -97,7 +95,7 @@ public extension ParsePushApplePayloadable {
     }
 
     /**
-     Create an instance of `ParsePushPayloadApple` .
+     Create an Apple push notification payload.
      - parameter alert: The alert payload for the Apple push notification.
      */
     init(alert: ParsePushAppleAlert) {
@@ -106,7 +104,7 @@ public extension ParsePushApplePayloadable {
     }
 
     /**
-     Create an instance of `ParsePushPayloadApple` .
+     Create an Apple push notification payload.
      - parameter body: The body message to display for the Apple push notification.
      */
     init(body: String) {

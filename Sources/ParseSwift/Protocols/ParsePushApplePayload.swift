@@ -10,6 +10,12 @@ import Foundation
 
 // swiftlint:disable line_length
 
+/**
+ A protocol for the notification header fields of an Apple push notification.
+ These fields are not part of the `aps` payload delivered to the device. When a push is sent,
+ they are placed next to `aps` in the request so the parse-server-push-adapter can use them
+ to build the APNs request headers.
+ */
 public protocol ParsePushAppleHeader {
 
     /**
@@ -41,13 +47,18 @@ public protocol ParsePushAppleHeader {
      */
     var priority: Int? { get set }
     /**
-     The destination topic for the notification.
+     The destination topic for the notification, sent as the `apns-topic` header.
+     - note: Leave this `nil` in most cases. The parse-server-push-adapter then uses the
+     `appIdentifier` of each installation and adds the suffix that `pushType` requires,
+     for example `.push-type.liveactivity` for a Live Activity. When you set a value, it is
+     sent as is, so it must already include that suffix.
      */
     var topic: String? { get set }
     /**
-     The type of the notification. The value is alert or background. Specify alert when the
+     The type of the notification, sent as the `apns-push-type` header. Specify alert when the
      delivery of your notification displays an alert, plays a sound, or badges your app’s icon.
      Specify background for silent notifications that do not interact with the user.
+     See `ParsePushPayloadApple.PushType` for the other types.
      Defaults to alert if no value is set.
      - warning: Required when delivering notifications to
      devices running iOS 13 and later, or watchOS 6 and later. Ignored on earlier OS versions.
@@ -55,17 +66,22 @@ public protocol ParsePushAppleHeader {
     var pushType: ParsePushPayloadApple.PushType? { get set }
 }
 
+/**
+ A protocol for an Apple push notification payload that can be sent with `ParsePush`.
+ When sent, the payload is encoded under `aps` and the `ParsePushAppleHeader` fields are
+ placed next to it. See `ParsePushPayloadApple` and `ParsePushPayloadAppleLiveActivity`.
+ */
 public protocol ParsePushApplePayload: ParsePushApplePayloadable, ParsePushAppleHeader {
     /**
      The background notification flag. If you are a writing an app using the Remote Notification
      Background Mode introduced in iOS7 (a.k.a. “Background Push”), set this value to
-     1 to trigger a background update. For more informaiton, see [Apple's documentation](https://developer.apple.com/documentation/usernotifications/setting_up_a_remote_notification_server/pushing_background_updates_to_your_app).
+     1 to trigger a background update. For more information, see [Apple's documentation](https://developer.apple.com/documentation/usernotifications/setting_up_a_remote_notification_server/pushing_background_updates_to_your_app).
      - warning: For Apple OS's only. You also have to set `pushType` starting iOS 13
      and watchOS 6.
      */
     var contentAvailable: Int? { get set }
     /**
-     The notification service app extension flag. Set this value to 1 to trigger the system to pass the notification to your notification service app extension before delivery. Use your extension to modify the notification’s content. For more informaiton, see [Apple's documentation](https://developer.apple.com/documentation/usernotifications/modifying_content_in_newly_delivered_notifications).
+     The notification service app extension flag. Set this value to 1 to trigger the system to pass the notification to your notification service app extension before delivery. Use your extension to modify the notification’s content. For more information, see [Apple's documentation](https://developer.apple.com/documentation/usernotifications/modifying_content_in_newly_delivered_notifications).
      - warning: You also have to set `pushType` starting iOS 13
      and watchOS 6.
      */

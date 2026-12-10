@@ -8,6 +8,11 @@
 
 import Foundation
 
+/**
+ The `data` of an Apple push request in the format the parse-server-push-adapter expects.
+ The payload is nested under `aps` and is delivered to the device as is. The notification
+ header fields sit next to `aps` and are used by the adapter to build the APNs request headers.
+ */
 struct ParsePushAppleNotification<P: ParsePushApplePayload>: ParsePushAppleHeader, ParsePushPayloadable {
 
     // Notification Header properties set by parse-server-push-adapter.
@@ -24,7 +29,7 @@ struct ParsePushAppleNotification<P: ParsePushApplePayload>: ParsePushAppleHeade
     // The `aps` payload delivered to the device.
     var payload: P?
 
-    public init() {}
+    init() {}
 
     init(payload: P) {
         self.id = payload.id
@@ -42,4 +47,42 @@ struct ParsePushAppleNotification<P: ParsePushApplePayload>: ParsePushAppleHeade
         case collapseId, priority, topic, id, requestId, channelId, pushType
     }
 
+    /**
+     Copy the header fields that are present back onto a payload.
+     This is the reverse of `init(payload:)` and is used when decoding `data` that
+     was sent in this format, for example the `payload` of a `ParsePushStatus`.
+     Header fields that are missing keep the value already set on `payload`.
+     - parameter payload: The payload to update.
+     - returns: The payload with the header fields applied.
+     */
+    func applyHeaders(to payload: P) -> P {
+        var updatedPayload = payload
+        if let id = id {
+            updatedPayload.id = id
+        }
+        if let requestId = requestId {
+            updatedPayload.requestId = requestId
+        }
+        if let channelId = channelId {
+            updatedPayload.channelId = channelId
+        }
+        if let collapseId = collapseId {
+            updatedPayload.collapseId = collapseId
+        }
+        if let priority = priority {
+            updatedPayload.priority = priority
+        }
+        if let topic = topic {
+            updatedPayload.topic = topic
+        }
+        if let pushType = pushType {
+            updatedPayload.pushType = pushType
+        }
+        return updatedPayload
+    }
+}
+
+/// The keys used to detect `data` that is in the `ParsePushAppleNotification` format.
+enum ParsePushAppleNotificationKey: String, CodingKey {
+    case aps
 }

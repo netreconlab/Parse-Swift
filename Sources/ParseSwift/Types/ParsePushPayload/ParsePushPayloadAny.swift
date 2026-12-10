@@ -39,21 +39,36 @@ public struct ParsePushPayloadAny: ParsePushApplePayloadable, ParsePushFirebaseP
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: RawCodingKey.self)
-        relevanceScore = try values.decodeIfPresent(Double.self, forKey: .key("relevance-score"))
-        targetContentId = try values.decodeIfPresent(String.self, forKey: .key("targetContentIdentifier"))
-        mutableContent = try Self.decodeAny(values, first: "mutable-content", second: "mutableContent")
-        contentAvailable = try Self.decodeAny(values, first: "content-available", second: "contentAvailable")
+        // An Apple push sent by this SDK nests the Apple payload under `aps` and keeps
+        // the notification header fields next to it. Other pushes use a flat format,
+        // so read the Apple payload fields from `aps` when it is present.
+        let apsValues: KeyedDecodingContainer<RawCodingKey>
+        if values.contains(.key("aps")) {
+            apsValues = try values.nestedContainer(keyedBy: RawCodingKey.self, forKey: .key("aps"))
+        } else {
+            apsValues = values
+        }
+        relevanceScore = try Self.decodeIfPresent(Double.self, apsValues, keys: ["relevance-score"])
+        targetContentId = try Self.decodeIfPresent(String.self,
+                                                   apsValues,
+                                                   keys: ["target-content-id", "targetContentIdentifier"])
+        mutableContent = try Self.decodeAny(apsValues, first: "mutable-content", second: "mutableContent")
+        contentAvailable = try Self.decodeAny(apsValues, first: "content-available", second: "contentAvailable")
         priority = try Self.decodePriority(values)
-        pushType = try values.decodeIfPresent(ParsePushPayloadApple.PushType.self, forKey: .key("push_type"))
-        collapseId = try values.decodeIfPresent(String.self, forKey: .key("collapse_id"))
-        category = try values.decodeIfPresent(String.self, forKey: .key("category"))
-        sound = try values.decodeIfPresent(AnyCodable.self, forKey: .key("sound"))
-        badge = try values.decodeIfPresent(AnyCodable.self, forKey: .key("badge"))
-        alert = try Self.decodeAlert(values)
-        threadId = try values.decodeIfPresent(String.self, forKey: .key("threadId"))
+        pushType = try Self.decodeIfPresent(ParsePushPayloadApple.PushType.self,
+                                            values,
+                                            keys: ["pushType", "push_type"])
+        collapseId = try Self.decodeIfPresent(String.self, values, keys: ["collapseId", "collapse_id"])
+        category = try apsValues.decodeIfPresent(String.self, forKey: .key("category"))
+        sound = try apsValues.decodeIfPresent(AnyCodable.self, forKey: .key("sound"))
+        badge = try apsValues.decodeIfPresent(AnyCodable.self, forKey: .key("badge"))
+        alert = try Self.decodeAlert(apsValues)
+        threadId = try Self.decodeIfPresent(String.self, apsValues, keys: ["thread-id", "threadId"])
         topic = try values.decodeIfPresent(String.self, forKey: .key("topic"))
-        interruptionLevel = try values.decodeIfPresent(String.self, forKey: .key("interruptionLevel"))
-        urlArgs = try values.decodeIfPresent([String].self, forKey: .key("urlArgs"))
+        interruptionLevel = try Self.decodeIfPresent(String.self,
+                                                     apsValues,
+                                                     keys: ["interruption-level", "interruptionLevel"])
+        urlArgs = try Self.decodeIfPresent([String].self, apsValues, keys: ["url-args", "urlArgs"])
         title = try values.decodeIfPresent(String.self, forKey: .key("title"))
         uri = try values.decodeIfPresent(URL.self, forKey: .key("uri"))
         collapseKey = try values.decodeIfPresent(String.self, forKey: .key("collapseKey"))
@@ -62,6 +77,18 @@ public struct ParsePushPayloadAny: ParsePushApplePayloadable, ParsePushFirebaseP
         dryRun = try values.decodeIfPresent(Bool.self, forKey: .key("dryRun"))
         data = try values.decodeIfPresent([String: String].self, forKey: .key("data"))
         notification = try values.decodeIfPresent(ParsePushFirebaseNotification.self, forKey: .key("notification"))
+    }
+
+    /// Decode the value of the first key in `keys` that is present.
+    static func decodeIfPresent<T: Decodable>(
+        _ type: T.Type,
+        _ values: KeyedDecodingContainer<RawCodingKey>,
+        keys: [String]
+    ) throws -> T? {
+        guard let key = keys.first(where: { values.contains(.key($0)) }) else {
+            return nil
+        }
+        return try values.decodeIfPresent(type, forKey: .key(key))
     }
 
     static func decodeAny(
