@@ -94,6 +94,18 @@ private struct PushTestContentState: Codable, Sendable, Equatable {
     var status: String
 }
 
+/// A developer's own Apple payload that only conforms to `ParsePushApplePayloadable`.
+private struct PushTestCustomApplePayload: ParsePushApplePayloadable {
+    var pushType: ParsePushPayloadApple.PushType?
+    var alert: ParsePushAppleAlert?
+    var category: String?
+    var urlArgs: [String]?
+    var targetContentId: String?
+    var threadId: String?
+    var interruptionLevel: String?
+    var relevanceScore: Double?
+}
+
 class ParsePushTests: XCTestCase, @unchecked Sendable {
 
     struct Installation: ParseInstallation {
@@ -221,7 +233,20 @@ class ParsePushTests: XCTestCase, @unchecked Sendable {
         let push = ParsePush(payload: applePayload, query: installationQuery)
         XCTAssertEqual(try encodedSendBody(push),
                        // swiftlint:disable:next line_length
-                       "{\"data\":{\"aps\":{\"alert\":{\"body\":\"Hello from ParseSwift!\"},\"badge\":1},\"collapseId\":\"hello\",\"priority\":10,\"pushType\":\"alert\",\"topic\":\"com.parse.example\"},\"where\":{\"objectId\":{\"$ne\":null}}}")
+                       "{\"data\":{\"aps\":{\"alert\":{\"body\":\"Hello from ParseSwift!\"}},\"badge\":1,\"collapseId\":\"hello\",\"priority\":10,\"pushType\":\"alert\",\"topic\":\"com.parse.example\"},\"where\":{\"objectId\":{\"$ne\":null}}}")
+    }
+
+    func testSendCommandSendsIncrementBadgeNextToAps() throws {
+        // Parse Server reads `data.badge` to replace an `Increment` with each installation's count.
+        let applePayload = ParsePushPayloadApple(body: "Hello from ParseSwift!")
+            .incrementBadge()
+        let data = try encodedSendData(ParsePush(payload: applePayload))
+        let badge = try XCTUnwrap(data["badge"] as? [String: Any])
+        XCTAssertEqual(badge["__op"] as? String, "Increment")
+        XCTAssertEqual(badge["amount"] as? Int, 1)
+        let aps = try XCTUnwrap(data["aps"] as? [String: Any])
+        XCTAssertNil(aps["badge"])
+        XCTAssertNotNil(aps["alert"])
     }
 
     func testSendCommandWrapsApplePayloadWithDefaults() throws {
@@ -322,10 +347,24 @@ class ParsePushTests: XCTestCase, @unchecked Sendable {
         var anyPayload = ParsePushPayloadAny()
         anyPayload.alert = ParsePushAppleAlert(body: "hello world")
         anyPayload.pushType = .background
+        anyPayload.filterCriteria = "myFocus"
         let push = ParsePush(payload: anyPayload)
         let data = try encodedSendData(push)
         XCTAssertNil(data["aps"])
         XCTAssertEqual(data["pushType"] as? String, "background")
+        // Sent flat, as documented on `ParsePushPayloadAny`.
+        XCTAssertEqual(data["filterCriteria"] as? String, "myFocus")
+        let alert = try XCTUnwrap(data["alert"] as? [String: Any])
+        XCTAssertEqual(alert["body"] as? String, "hello world")
+    }
+
+    func testSendCommandDoesNotWrapCustomApplePayloadable() throws {
+        // Only `ParsePushApplePayload` types are nested under `aps`.
+        var customPayload = PushTestCustomApplePayload(body: "hello world")
+        customPayload.threadId = "yep"
+        let data = try encodedSendData(ParsePush(payload: customPayload))
+        XCTAssertNil(data["aps"])
+        XCTAssertEqual(data["threadId"] as? String, "yep")
         let alert = try XCTUnwrap(data["alert"] as? [String: Any])
         XCTAssertEqual(alert["body"] as? String, "hello world")
     }

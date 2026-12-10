@@ -15,11 +15,15 @@ import Foundation
  These fields are not part of the `aps` payload delivered to the device. When a push is sent,
  they are placed next to `aps` in the request so the parse-server-push-adapter can use them
  to build the APNs request headers.
+ - important: These fields need parse-server-push-adapter 6.9.1 or later, which is included
+ in Parse Server 8.0.0 and later. Earlier versions ignore them and send every push with the
+ `alert` push type.
  */
 public protocol ParsePushAppleHeader {
 
     /**
-     The unique ID for the notification.
+     The unique ID for the notification, sent as the `apns-id` header.
+     - note: When this is `nil`, APNs generates an ID.
      */
     var id: UUID? { get set }
     /**
@@ -43,6 +47,8 @@ public protocol ParsePushAppleHeader {
      Specify 5 to send the notification based on power considerations on the user’s device.
      See Apple's [documentation](https://developer.apple.com/documentation/usernotifications/setting_up_a_remote_notification_server/sending_notification_requests_to_apns)
      for more information.
+     - note: When this is `nil`, node-apn, which the parse-server-push-adapter uses to talk to
+     APNs, sends a priority of 10.
      - warning: For Apple OS's only.
      */
     var priority: Int? { get set }
@@ -59,7 +65,8 @@ public protocol ParsePushAppleHeader {
      delivery of your notification displays an alert, plays a sound, or badges your app’s icon.
      Specify background for silent notifications that do not interact with the user.
      See `ParsePushPayloadApple.PushType` for the other types.
-     Defaults to alert if no value is set.
+     Defaults to alert if no value is set: the parse-server-push-adapter sends `alert` when
+     the request has no push type.
      - warning: Required when delivering notifications to
      devices running iOS 13 and later, or watchOS 6 and later. Ignored on earlier OS versions.
      */

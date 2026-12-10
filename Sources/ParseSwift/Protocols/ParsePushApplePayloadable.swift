@@ -15,6 +15,9 @@ import Foundation
  - warning: You should add `alert`, `badge`, and `sound` properties to your type.
  They are not provided by default as they need to be type erased. You will also
  need to implement `CodingKeys`, see `ParsePushPayloadApple` for an example.
+ - important: `ParsePush` sends a type that only conforms to this protocol as it encodes
+ itself, without nesting it under `aps`. To have your type sent in the `aps` format with the
+ notification header fields next to it, conform to `ParsePushApplePayload` instead.
  */
 public protocol ParsePushApplePayloadable: ParsePushPayloadable {
 
@@ -23,7 +26,8 @@ public protocol ParsePushApplePayloadable: ParsePushPayloadable {
      The type of the notification. The value is alert or background. Specify alert when the
      delivery of your notification displays an alert, plays a sound, or badges your app’s icon.
      Specify background for silent notifications that do not interact with the user.
-     Defaults to alert if no value is set.
+     Defaults to alert if no value is set: the parse-server-push-adapter sends `alert` when
+     the request has no push type.
      - warning: Required when delivering notifications to
      devices running iOS 13 and later, or watchOS 6 and later. Ignored on earlier OS versions.
      */

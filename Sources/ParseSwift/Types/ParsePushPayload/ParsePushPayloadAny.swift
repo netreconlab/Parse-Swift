@@ -11,6 +11,16 @@ import Foundation
 /**
  The payload data for both a `ParsePushPayloadApple` and
  `ParsePushPayloadFirebase` push notification.
+
+ Use this type to read the `payload` of a `ParsePushStatus` when your pushes mix platforms.
+ It decodes the `aps` format that `ParsePushPayloadApple` is sent in and the flat format
+ sent by earlier versions of the SDK.
+ - warning: When you send this payload, it is encoded flat, not under `aps`. The
+ parse-server-push-adapter copies `alert`, `badge`, `sound`, `category`, `threadId`, and
+ `interruptionLevel` into `aps` and reads the header fields (`pushType`, `collapseId`, `priority`,
+ `topic`, `id`, `requestId`, and `channelId`). Other Apple fields, such as `filterCriteria`,
+ `urlArgs`, and `relevanceScore`, reach the device as custom data outside `aps`, where the system
+ ignores them. To send them, use `convertToApple()` and send the `ParsePushPayloadApple`.
  */
 public struct ParsePushPayloadAny: ParsePushApplePayloadable, ParsePushFirebasePayloadable {
     public var topic: String?
@@ -82,7 +92,9 @@ public struct ParsePushPayloadAny: ParsePushApplePayloadable, ParsePushFirebaseP
         collapseId = try Self.decodeIfPresent(String.self, values, keys: ["collapseId", "collapse_id"])
         category = try apsValues.decodeIfPresent(String.self, forKey: .key("category"))
         sound = try apsValues.decodeIfPresent(AnyCodable.self, forKey: .key("sound"))
-        badge = try apsValues.decodeIfPresent(AnyCodable.self, forKey: .key("badge"))
+        // The `aps` format keeps the badge next to `aps`, where Parse Server reads it.
+        badge = try values.decodeIfPresent(AnyCodable.self, forKey: .key("badge"))
+            ?? apsValues.decodeIfPresent(AnyCodable.self, forKey: .key("badge"))
         alert = try Self.decodeAlert(apsValues)
         threadId = try Self.decodeIfPresent(String.self, apsValues, keys: ["thread-id", "threadId"])
         topic = try values.decodeIfPresent(String.self, forKey: .key("topic"))
