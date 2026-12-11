@@ -21,6 +21,8 @@ body:
         - grant-reviewer
         - grant-writer
         - teaching-assistant
+        - professor
+        - lab-manager
     validations:
       required: true
   - type: dropdown
