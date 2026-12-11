@@ -119,11 +119,15 @@ Code that compiles in Xcode can still break Linux, Android, or Windows.
   macOS, Linux, and Windows; an Android build; a documentation build; and
   CocoaPods lint. CI is the source of truth for whether a change builds
   and passes.
-- **Relay does not build the project or run its tests,** in a review or in a
-  task. This is deliberate: no single machine covers all the platforms
-  above, and CI does. When Relay writes code, it opens the pull request, lets
-  CI check it, and states in the description what it did not verify itself.
-  The commands at the end of this section are for people working locally.
+- **On GitHub, Relay does not build the project or run its tests,** in a
+  review or in a task. This is deliberate: no single machine covers all the
+  platforms above, and CI does. When Relay writes code there, it opens the
+  pull request, lets CI check it, and states in the description what it did
+  not verify itself.
+- **In a local session** (Claude Code on a developer's machine), Relay may
+  build and run the tests with the commands at the end of this section, and
+  should before saying a change works. A local pass covers one platform; CI
+  is still what decides.
 - **Test framework:** XCTest, in `Tests/ParseSwiftTests`. Follow the existing
   file naming: `<Type>Tests.swift`, `<Type>AsyncTests.swift`,
   `<Type>CombineTests.swift`.
@@ -249,8 +253,10 @@ Relay is this organization's AI reviewer and engineer.
 
 - **Reviews.** Pull requests from branches of this repository are reviewed
   automatically (`.github/workflows/relay-review.yml`). A maintainer can add
-  the `relay-review` label to request another review. Relay reviews by
-  reading; building and testing are left to the CI checks.
+  the `relay-review` label or comment `/relay review` to request another
+  review. A pull request from a fork is reviewed only when a maintainer
+  comments `/relay review` on it. On GitHub, Relay reviews by reading;
+  building and testing are left to the CI checks.
 - **Tasks.** A maintainer assigns work with `/relay <task>` in an issue or PR
   comment, or the `relay-task` label on an issue
   (`.github/workflows/relay-tasks.yml`). Relay posts a plan and its open
