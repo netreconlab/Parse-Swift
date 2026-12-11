@@ -38,7 +38,10 @@ struct Utility {
     }
 
     static func reconnectInterval(_ maxExponent: Int) -> Int {
-        let min = NSDecimalNumber(decimal: Swift.min(30, pow(2, maxExponent) - 1))
+        // 2^5 - 1 already passes the 30 second cap. A larger exponent only risks overflow:
+        // past about 2^550, `Decimal` gives NaN, which turns into a delay of years.
+        let exponent = Swift.min(maxExponent, 5)
+        let min = NSDecimalNumber(decimal: Swift.min(30, pow(2, exponent) - 1))
         return Int.random(in: 0 ..< Int(truncating: min))
     }
 

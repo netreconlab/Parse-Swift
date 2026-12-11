@@ -56,6 +56,31 @@ extension Subscriptions {
     func removeAll() {
         self.current.removeAll()
     }
+
+    /// Moves every current subscription in front of the pending ones, in one step, and
+    /// returns the pending subscriptions in the order they should be sent.
+    func moveCurrentToPending() -> [(RequestId, ParseLiveQuery.SubscriptionRecord)] {
+        var moved = [(RequestId, ParseLiveQuery.SubscriptionRecord)]()
+        current.forEach { (key, value) in
+            moved.append((key, value))
+        }
+        current.removeAll()
+        moved.append(contentsOf: pending)
+        pending = moved
+        return moved
+    }
+
+    /// Moves every current subscription in front of the pending ones if `isOwner` returns
+    /// **true** when the move runs. The check and the move happen in one actor step.
+    /// - returns: The pending subscriptions in send order, or `nil` if `isOwner` returned **false**.
+    func moveCurrentToPending(
+        if isOwner: @Sendable () -> Bool
+    ) -> [(RequestId, ParseLiveQuery.SubscriptionRecord)]? {
+        guard isOwner() else {
+            return nil
+        }
+        return moveCurrentToPending()
+    }
 }
 
 // MARK: PendingSubscriptions
@@ -81,6 +106,26 @@ extension Subscriptions {
 
     func removeAllPending() {
         self.pending.removeAll()
+    }
+
+    /// Forgets every current and pending subscription in one step.
+    func removeAllCurrentAndPending() {
+        current.removeAll()
+        pending.removeAll()
+    }
+
+    /// Moves a pending subscription to the current ones in one step.
+    /// - returns: The subscription and whether it is new, or `nil` if it is no longer pending.
+    func promotePending(
+        _ requestId: RequestId
+    ) -> (record: ParseLiveQuery.SubscriptionRecord, isNew: Bool)? {
+        guard let record = pending.first(where: { $0.0 == requestId })?.1 else {
+            return nil
+        }
+        let isNew = current[requestId] == nil
+        pending.removeAll(where: { $0.0 == requestId })
+        current[requestId] = record
+        return (record, isNew)
     }
 }
 
