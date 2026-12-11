@@ -19,7 +19,8 @@ body:
         - statistician
         - paper-reviewer
         - grant-reviewer
-        - course-creator
+        - grant-writer
+        - teaching-assistant
     validations:
       required: true
   - type: dropdown
