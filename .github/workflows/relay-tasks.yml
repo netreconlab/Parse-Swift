@@ -50,13 +50,16 @@ jobs:
         run: |
           allowed=true
 
-          # A pull request comment whose first line is exactly `/relay review`
-          # asks for the full review, which the Relay Review workflow runs with
-          # the same test. Anything longer, such as `/relay review the
-          # playground page`, is a task and continues here.
+          # A pull request comment whose first line is `/relay review`, with at
+          # most a few filler words after it, asks for the full review, which
+          # the Relay Review workflow runs with the same test. Anything longer,
+          # such as `/relay review the playground page`, is a task and
+          # continues here.
           if [ "$EVENT_NAME" = "issue_comment" ] && [ "$IS_PR" = "true" ]; then
-            FIRST_LINE=$(printf '%s' "$BODY" | head -n 1 | tr -d '\r')
-            if [[ "$FIRST_LINE" =~ ^/relay\ review[[:space:]]*$ ]]; then
+            # The same test is in relay-review.yml. Change both together, or a
+            # comment could be handled by both workflows or by neither.
+            FIRST_LINE=$(printf '%s' "$BODY" | head -n 1 | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+            if [[ "$FIRST_LINE" =~ ^/relay\ review([[:space:][:punct:]]+(please|this|the|pr|pull|request|again|it|now|thanks))*[[:space:][:punct:]]*$ ]]; then
               echo "::notice::This is a review request; the Relay Review workflow handles it."
               echo "allowed=false" >> "$GITHUB_OUTPUT"
               exit 0

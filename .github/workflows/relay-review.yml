@@ -25,11 +25,12 @@ jobs:
   # the person asking has write access, and for a comment, look up the pull
   # request it was made on.
   #
-  # The review command is a comment whose first line is exactly
-  # `/relay review`. An `if:` expression can only test a prefix, so the step
-  # below does the exact match; `/relay review the playground page` is a
-  # task and is left to the Relay Tasks workflow, which applies the same
-  # test.
+  # The review command is a comment whose first line is `/relay review`,
+  # in any letter case, optionally followed by a few filler words ("please",
+  # "this PR", "again") and punctuation. An `if:` expression can only test a
+  # prefix, so the step below does the real match;
+  # `/relay review the playground page` is a task and is left to the Relay
+  # Tasks workflow, which applies the same test.
   gate:
     if: >-
       (github.event_name == 'pull_request' && github.event.action == 'labeled' &&
@@ -57,9 +58,11 @@ jobs:
           BODY: ${{ github.event.comment.body }}
         run: |
           if [ "$EVENT_NAME" = "issue_comment" ]; then
-            FIRST_LINE=$(printf '%s' "$BODY" | head -n 1 | tr -d '\r')
-            if ! [[ "$FIRST_LINE" =~ ^/relay\ review[[:space:]]*$ ]]; then
-              echo "::notice::Not a review request: the first line is not exactly '/relay review'."
+            # The same test is in relay-tasks.yml. Change both together, or a
+            # comment could be handled by both workflows or by neither.
+            FIRST_LINE=$(printf '%s' "$BODY" | head -n 1 | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+            if ! [[ "$FIRST_LINE" =~ ^/relay\ review([[:space:][:punct:]]+(please|this|the|pr|pull|request|again|it|now|thanks))*[[:space:][:punct:]]*$ ]]; then
+              echo "::notice::Not a review request: the first line is not '/relay review'. Longer requests are tasks."
               echo "allowed=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
