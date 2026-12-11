@@ -25,12 +25,12 @@ jobs:
   # the person asking has write access, and for a comment, look up the pull
   # request it was made on.
   #
-  # The review command is a comment whose first line is `/relay review`,
-  # in any letter case, optionally followed by a few filler words ("please",
-  # "this PR", "again") and punctuation. An `if:` expression can only test a
-  # prefix, so the step below does the real match;
-  # `/relay review the playground page` is a task and is left to the Relay
-  # Tasks workflow, which applies the same test.
+  # The review command is a comment that starts with `/relay review` as a
+  # whole word, in any letter case. Whatever follows it is the maintainer's
+  # note for the reviewer: `/relay review. Look closely at the retry logic.`
+  # An `if:` expression can only test a prefix, so the step below does the
+  # whole-word test; `/relay reviewer ...` is not this command and is left
+  # to the Relay Tasks workflow, which applies the same test.
   gate:
     if: >-
       (github.event_name == 'pull_request' && github.event.action == 'labeled' &&
@@ -58,11 +58,15 @@ jobs:
           BODY: ${{ github.event.comment.body }}
         run: |
           if [ "$EVENT_NAME" = "issue_comment" ]; then
+            # Whole word: the command is followed by the end of the line or by
+            # anything that is not a letter or digit, so a space, a period, a
+            # hyphen, or an underscore all count, on purpose. Everything
+            # after it is the maintainer's note and is never run as a task.
             # The same test is in relay-tasks.yml. Change both together, or a
             # comment could be handled by both workflows or by neither.
             FIRST_LINE=$(printf '%s' "$BODY" | head -n 1 | tr -d '\r' | tr '[:upper:]' '[:lower:]')
-            if ! [[ "$FIRST_LINE" =~ ^/relay\ review([[:space:][:punct:]]+(please|this|the|pr|pull|request|again|it|now|thanks))*[[:space:][:punct:]]*$ ]]; then
-              echo "::notice::Not a review request: the first line is not '/relay review'. Longer requests are tasks."
+            if ! [[ "$FIRST_LINE" =~ ^/relay\ review([^a-z0-9]|$) ]]; then
+              echo "::notice::Not a review request: the comment does not start with the command '/relay review'."
               echo "allowed=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
@@ -219,6 +223,10 @@ jobs:
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           REPO: ${{ github.repository }}
           COMMENT_ID: ${{ github.event.comment.id }}
+          # What the maintainer wrote after `/relay review`, passed to the
+          # reviewer as their note. Through env, never pasted into a script.
+          REQUEST_BODY: ${{ github.event_name == 'issue_comment' && github.event.comment.body || '' }}
+          REQUESTER: ${{ github.event.sender.login }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RELAY_ASSETS_REPO: ${{ vars.RELAY_ASSETS_REPO }}
           RELAY_REVIEW_MODEL: ${{ vars.RELAY_REVIEW_MODEL }}
