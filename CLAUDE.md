@@ -249,21 +249,36 @@ in the same PR, under `### main` at the top.
 
 ## Relay: reviews and tasks
 
-Relay is this organization's AI reviewer and engineer.
+Relay is the lab's AI teammate: it reviews pull requests and takes tasks
+in named roles. Its prompts and process live in the organization's Relay
+repository, not in this one.
 
 - **Reviews.** Pull requests from branches of this repository are reviewed
   automatically (`.github/workflows/relay-review.yml`). A maintainer can add
   the `relay-review` label or comment `/relay review` to request another
   review. A pull request from a fork is reviewed only when a maintainer
-  comments `/relay review` on it. On GitHub, Relay reviews by reading;
+  comments `/relay review` on it. Anything written after `/relay review` is
+  a note for the reviewer and is never carried out as a task; to have
+  something changed, use `/relay as engineer: <task>`. On GitHub, Relay reviews by reading;
   building and testing are left to the CI checks.
 - **Tasks.** A maintainer assigns work with `/relay <task>` in an issue or PR
   comment, or the `relay-task` label on an issue
   (`.github/workflows/relay-tasks.yml`). Relay posts a plan and its open
   questions first (a design doc for coding tasks) and continues only after
   `/relay approved`. Requests from people without write access are ignored.
-- **Roles.** `/relay as <role>: <task>` picks a role; `engineer` is the
-  default.
+- **Roles.** `/relay as <role>: <task>` picks a role: `engineer` (default),
+  `phd-student`, `postdoc`, `statistician`, `paper-reviewer`,
+  `grant-reviewer`, `grant-writer`, `teaching-assistant`, `professor`,
+  `lab-manager`.
+- **Help.** `/relay help` in a comment explains the roles and how to ask.
+- **More than one role.** When a task needs several roles, they plan
+  together first and post one agreed plan. Add "check with me first" to a
+  request to have them wait for `/relay approved` before starting.
+- **Teaching.** When Relay suggests a fundamental change to a student's or
+  postdoc's work, it says why, names the principle, and invites questions.
+  Ask "why" on any suggestion.
+- **Authorship marks.** Work led by a person carries no AI co-author
+  trailer or "generated with" footer; work Relay was asked to lead may.
 - **Design docs** for approved work live in `docs/design/`.
 - **Action versions.** The workflows use major-version tags (`@v7`, `@v3`,
   `@v1`) for actions published by GitHub and Anthropic, on purpose, so
