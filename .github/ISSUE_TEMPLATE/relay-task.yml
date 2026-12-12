@@ -19,7 +19,10 @@ body:
         - statistician
         - paper-reviewer
         - grant-reviewer
-        - course-creator
+        - grant-writer
+        - teaching-assistant
+        - professor
+        - lab-manager
     validations:
       required: true
   - type: dropdown
