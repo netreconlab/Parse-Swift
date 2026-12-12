@@ -13,49 +13,56 @@ import FoundationNetworking
 #endif
 
 actor SocketTasks {
-    var delegates = [URLSessionWebSocketTask: LiveQuerySocketDelegate]()
-    var receivers = [URLSessionWebSocketTask: Bool]()
+    var delegates = [ObjectIdentifier: LiveQuerySocketDelegate]()
+    var receivers = [ObjectIdentifier: Bool]()
+    /// Keeps each task that has a delegate alive, so its `ObjectIdentifier`
+    /// cannot be reused by another task while its entries remain.
+    private var retainedTasks = [ObjectIdentifier: any LiveQueryWebSocketTask]()
 }
 
 // MARK: Delegates
 extension SocketTasks {
-    func getDelegates() -> [URLSessionWebSocketTask: LiveQuerySocketDelegate] {
+    func getDelegates() -> [ObjectIdentifier: LiveQuerySocketDelegate] {
         delegates
     }
 
-    func updateDelegates(_ delegates: [URLSessionWebSocketTask: LiveQuerySocketDelegate]) {
-        for (url, function) in delegates {
-            self.delegates[url] = function
-        }
+    func updateDelegate(_ delegate: LiveQuerySocketDelegate,
+                        for webSocketTask: any LiveQueryWebSocketTask) {
+        let taskId = ObjectIdentifier(webSocketTask)
+        self.retainedTasks[taskId] = webSocketTask
+        self.delegates[taskId] = delegate
     }
 
-    func removeDelegates(_ webSocketTasks: [URLSessionWebSocketTask]) {
+    func removeDelegates(_ webSocketTasks: [any LiveQueryWebSocketTask]) {
         for webSocketTask in webSocketTasks {
-            self.delegates.removeValue(forKey: webSocketTask)
+            let taskId = ObjectIdentifier(webSocketTask)
+            self.delegates.removeValue(forKey: taskId)
+            self.retainedTasks.removeValue(forKey: taskId)
         }
     }
 
     func removeAllDelegates() {
         self.delegates.removeAll()
+        self.retainedTasks.removeAll()
     }
 }
 
 // MARK: Receivers
 extension SocketTasks {
 
-    func getReceivers() -> [URLSessionWebSocketTask: Bool] {
+    func getReceivers() -> [ObjectIdentifier: Bool] {
         receivers
     }
 
-    func updateReceivers(_ receivers: [URLSessionWebSocketTask: Bool]) {
-        for (url, receiver) in receivers {
-            self.receivers[url] = receiver
+    func updateReceivers(_ receivers: [ObjectIdentifier: Bool]) {
+        for (taskId, receiver) in receivers {
+            self.receivers[taskId] = receiver
         }
     }
 
-    func removeReceivers(_ webSocketTasks: [URLSessionWebSocketTask]) {
+    func removeReceivers(_ webSocketTasks: [any LiveQueryWebSocketTask]) {
         for webSocketTask in webSocketTasks {
-            self.receivers.removeValue(forKey: webSocketTask)
+            self.receivers.removeValue(forKey: ObjectIdentifier(webSocketTask))
         }
     }
 

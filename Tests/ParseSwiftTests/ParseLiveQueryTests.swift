@@ -151,7 +151,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(client.url.absoluteString.contains("ws"))
 
         let socketDelegates = await URLSession.liveQuery.tasks.delegates
-        XCTAssertNotNil(socketDelegates[client.task])
+        XCTAssertNotNil(socketDelegates[ObjectIdentifier(client.task)])
     }
 
     func testInitializeWithNewURL() async throws {
@@ -175,7 +175,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(client.url.absoluteString.contains("ws"))
         XCTAssertNotEqual(client, defaultClient)
         let socketDelegates = await URLSession.liveQuery.tasks.delegates
-        XCTAssertNotNil(socketDelegates[client.task])
+        XCTAssertNotNil(socketDelegates[ObjectIdentifier(client.task)])
     }
 
     func testInitializeNewDefault() async throws {
@@ -189,7 +189,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(client.url.absoluteString.contains("ws"))
         XCTAssertEqual(client, defaultClient)
         let socketDelegates = await URLSession.liveQuery.tasks.delegates
-        XCTAssertNotNil(socketDelegates[client.task])
+        XCTAssertNotNil(socketDelegates[ObjectIdentifier(client.task)])
     }
 
     func testDeinitializingNewShouldNotEffectDefault() async throws {
@@ -207,7 +207,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         client = nil
         XCTAssertNotNil(ParseLiveQuery.defaultClient)
         let socketDelegates = await URLSession.liveQuery.tasks.delegates
-        XCTAssertNotNil(socketDelegates[defaultClient.task])
+        XCTAssertNotNil(socketDelegates[ObjectIdentifier(defaultClient.task)])
     }
 
     func testBecomingSocketAuthDelegate() async throws {
@@ -473,7 +473,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         client.clientId = "yolo"
         client.isDisconnectedByUser = false
         // Only continue test if this is not nil, otherwise skip
-        guard let receivingTask = await URLSession.liveQuery.tasks.receivers[task] else {
+        guard let receivingTask = await URLSession.liveQuery.tasks.receivers[ObjectIdentifier(task)] else {
             throw XCTSkip("Skip this test when the receiving task is nil")
         }
         XCTAssertEqual(receivingTask, true)
@@ -501,7 +501,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         await client.setStatus(.connected)
         client.clientId = "yolo"
         // Only continue test if this is not nil, otherwise skip
-        guard let receivingTask = await URLSession.liveQuery.tasks.receivers[task] else {
+        guard let receivingTask = await URLSession.liveQuery.tasks.receivers[ObjectIdentifier(task)] else {
             throw XCTSkip("Skip this test when the receiving task is nil")
         }
         XCTAssertEqual(receivingTask, true)
@@ -568,7 +568,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         client.task = await URLSession.liveQuery.createTask(client.url,
                                                             taskDelegate: client)
         // Only continue test if this is not nil, otherwise skip
-        guard let receivingTask = await URLSession.liveQuery.tasks.receivers[client.task] else {
+        guard let receivingTask = await URLSession.liveQuery.tasks.receivers[ObjectIdentifier(client.task)] else {
             throw XCTSkip("Skip this test when the receiving task is nil")
         }
         XCTAssertEqual(receivingTask, true)
@@ -580,7 +580,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(delegate.code, .goingAway)
         XCTAssertNil(delegate.reason)
 
-        let receivers = await URLSession.liveQuery.tasks.receivers[client.task]
+        let receivers = await URLSession.liveQuery.tasks.receivers[ObjectIdentifier(client.task)]
         switch client.task.state {
         case .running, .suspended:
             XCTAssertNotNil(receivers)
@@ -596,7 +596,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
             throw XCTSkip("Skip this test when state is not running")
         }
         // Only continue test if this is not nil, otherwise skip
-        guard let receivingTask = await URLSession.liveQuery.tasks.receivers[client.task] else {
+        guard let receivingTask = await URLSession.liveQuery.tasks.receivers[ObjectIdentifier(client.task)] else {
             throw XCTSkip("Skip this test when the receiving task is nil")
         }
         XCTAssertEqual(receivingTask, true)
@@ -610,10 +610,10 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(client.status, .socketNotEstablished)
         let delegates = await URLSession.liveQuery.tasks.delegates
         let receivers = await URLSession.liveQuery.tasks.receivers
-        XCTAssertNil(delegates[originalTask])
-        XCTAssertNil(receivers[originalTask])
-        XCTAssertNotNil(delegates[client.task])
-        XCTAssertEqual(receivers[client.task], true)
+        XCTAssertNil(delegates[ObjectIdentifier(originalTask)])
+        XCTAssertNil(receivers[ObjectIdentifier(originalTask)])
+        XCTAssertNotNil(delegates[ObjectIdentifier(client.task)])
+        XCTAssertEqual(receivers[ObjectIdentifier(client.task)], true)
     }
 
     func testCloseAll() async throws {
@@ -623,7 +623,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
             throw XCTSkip("Skip this test when state is not running")
         }
         // Only continue test if this is not nil, otherwise skip
-        guard let receivingTask = await URLSession.liveQuery.tasks.receivers[client.task] else {
+        guard let receivingTask = await URLSession.liveQuery.tasks.receivers[ObjectIdentifier(client.task)] else {
             throw XCTSkip("Skip this test when the receiving task is nil")
         }
         XCTAssertEqual(receivingTask, true)
@@ -637,10 +637,10 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(client.status, .socketNotEstablished)
         let delegates = await URLSession.liveQuery.tasks.delegates
         let receivers = await URLSession.liveQuery.tasks.receivers
-        XCTAssertNil(delegates[originalTask])
-        XCTAssertNil(receivers[originalTask])
-        XCTAssertNotNil(delegates[client.task])
-        XCTAssertEqual(receivers[client.task], true)
+        XCTAssertNil(delegates[ObjectIdentifier(originalTask)])
+        XCTAssertNil(receivers[ObjectIdentifier(originalTask)])
+        XCTAssertNotNil(delegates[ObjectIdentifier(client.task)])
+        XCTAssertEqual(receivers[ObjectIdentifier(client.task)], true)
     }
 
     func testPingSocketNotEstablished() async throws {
@@ -738,9 +738,9 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                                           installationId: installationId)
         let encoded = try ParseCoding.jsonEncoder().encode(response)
         await client.received(encoded)
-        await URLSession.liveQuery.tasks.updateReceivers([client.task: true])
+        await URLSession.liveQuery.tasks.updateReceivers([ObjectIdentifier(client.task): true])
         // Only continue test if this is not nil, otherwise skip
-        guard let receivingTask = await URLSession.liveQuery.tasks.receivers[client.task],
+        guard let receivingTask = await URLSession.liveQuery.tasks.receivers[ObjectIdentifier(client.task)],
             receivingTask == true else {
             throw XCTSkip("Skip this test when the receiving task is nil or not true")
         }
@@ -1163,7 +1163,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
         let keepCount = KeepCount()
         subscription.handleSubscribe { subscribedQuery, isNew in
             XCTAssertEqual(query, subscribedQuery)
-			var originalTask: URLSessionWebSocketTask?
+			var originalTask: (any LiveQueryWebSocketTask)?
 			if keepCount.count == 0 {
                 XCTAssertTrue(isNew)
                 XCTAssertNotNil(ParseLiveQuery.client?.task)
@@ -1178,7 +1178,7 @@ class ParseLiveQueryTests: XCTestCase, @unchecked Sendable {
                 }
             } else {
                 XCTAssertNotNil(ParseLiveQuery.client?.task)
-                XCTAssertFalse(originalTask == ParseLiveQuery.client?.task)
+                XCTAssertFalse(originalTask === ParseLiveQuery.client?.task)
                 expectation2.fulfill()
                 return
             }
