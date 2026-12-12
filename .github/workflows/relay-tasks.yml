@@ -46,15 +46,18 @@ jobs:
           NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
           IS_PR: ${{ github.event.issue.pull_request != null || github.event.pull_request != null }}
           EVENT_NAME: ${{ github.event_name }}
-          BODY: ${{ github.event.comment.body }}
+          BODY: ${{ github.event.comment.body || github.event.review.body }}
         run: |
           allowed=true
 
           # A pull request comment that starts with the command
           # `/relay review` asks for the full review, which the Relay Review
           # workflow runs with the same test. `/relay reviewer ...` is not
-          # that command and continues here.
-          if [ "$EVENT_NAME" = "issue_comment" ] && [ "$IS_PR" = "true" ]; then
+          # that command and continues here. The Relay Review workflow
+          # listens only to plain pull request comments, so the same command
+          # in a review's summary or an inline review comment starts nothing
+          # in either workflow: it is never run as a task.
+          if [ "$IS_PR" = "true" ] && [ "$EVENT_NAME" != "issues" ]; then
             # Whole word: the command is followed by the end of the line or by
             # anything that is not a letter or digit, so a space, a period, a
             # hyphen, or an underscore all count, on purpose. Everything
@@ -63,7 +66,11 @@ jobs:
             # comment could be handled by both workflows or by neither.
             FIRST_LINE=$(printf '%s' "$BODY" | head -n 1 | tr -d '\r' | tr '[:upper:]' '[:lower:]')
             if [[ "$FIRST_LINE" =~ ^/relay\ review([^a-z0-9]|$) ]]; then
-              echo "::notice::This is a review request; the Relay Review workflow handles it."
+              if [ "$EVENT_NAME" = "issue_comment" ]; then
+                echo "::notice::This is a review request; the Relay Review workflow handles it."
+              else
+                echo "::notice::'/relay review' works only in a plain pull request comment, not in a review or an inline review comment. Nothing was started."
+              fi
               echo "allowed=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
