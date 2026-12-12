@@ -146,10 +146,8 @@ class ParsePushAppleNotificationTests: XCTestCase, @unchecked Sendable {
     }
 
     func testDecodeLiveActivityFromNotification() throws {
-        var payload = ParsePushPayloadAppleLiveActivity()
+        var payload = ParsePushPayloadAppleLiveActivity(event: .update, timestamp: 1685952000)
             .setContentState(NotificationTestContentState(currentHealthLevel: 1.0, eventDescription: "hi"))
-        payload.event = .update
-        payload.timestamp = 1685952000
         payload.staleDate = 1685955600
         payload.priority = 10
         payload.topic = "com.parse.example.push-type.liveactivity"
@@ -192,10 +190,9 @@ class ParsePushAppleNotificationTests: XCTestCase, @unchecked Sendable {
     func testLiveActivityValuesUseDefaultJSONEncoding() throws {
         let endsAt = Date(timeIntervalSinceReferenceDate: 786000000.5)
         let contentState = NotificationTestDatedState(endsAt: endsAt, status: "halftime")
-        var payload = ParsePushPayloadAppleLiveActivity()
+        let payload = ParsePushPayloadAppleLiveActivity(event: .start, timestamp: 1685952000)
             .setContentState(contentState)
             .setAttributes(contentState)
-        payload.event = .start
         let push = ParsePush(payload: payload, pushTime: endsAt)
         let encoded = try ParseCoding.jsonEncoder().encode(push.sendCommand().body)
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
@@ -221,10 +218,9 @@ class ParsePushAppleNotificationTests: XCTestCase, @unchecked Sendable {
         let endsAt = Date(timeIntervalSinceReferenceDate: 786000000.5)
         let contentState = NotificationTestDatedState(endsAt: endsAt, status: "final")
         let attributes = NotificationTestContentState(currentHealthLevel: 0.5, eventDescription: "start")
-        var payload = ParsePushPayloadAppleLiveActivity()
+        let payload = ParsePushPayloadAppleLiveActivity(event: .end, timestamp: 1685952000)
             .setContentState(contentState)
             .setAttributes(attributes)
-        payload.event = .end
 
         // The format sent by `ParsePush` and stored by Parse Server in `_PushStatus`.
         let notification = ParsePushAppleNotification(payload: payload)
@@ -237,8 +233,9 @@ class ParsePushAppleNotificationTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(decoded, payload)
         XCTAssertThrowsError(try decoded.getAttributes() as String)
         XCTAssertThrowsError(try decoded.getContentState() as NotificationTestContentState)
-        XCTAssertThrowsError(try ParsePushPayloadAppleLiveActivity().getContentState() as NotificationTestDatedState)
-        XCTAssertThrowsError(try ParsePushPayloadAppleLiveActivity().getAttributes() as NotificationTestDatedState)
+        let empty = ParsePushPayloadAppleLiveActivity(event: .update)
+        XCTAssertThrowsError(try empty.getContentState() as NotificationTestDatedState)
+        XCTAssertThrowsError(try empty.getAttributes() as NotificationTestDatedState)
     }
 
     func testParsePushEncodesApplePayloadAsSent() throws {

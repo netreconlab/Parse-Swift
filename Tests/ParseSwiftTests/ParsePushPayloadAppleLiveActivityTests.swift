@@ -180,4 +180,32 @@ class ParsePushPayloadAppleLiveActivityTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(decoded.sound, "default")
         XCTAssertEqual(decoded.body, "hello")
     }
+
+    @available(*, deprecated, message: "Tests the deprecated initializers.")
+    func testDeprecatedInitializersLeaveEventAndTimestampNil() throws {
+        let empty = ParsePushPayloadAppleLiveActivity()
+        let withBody = ParsePushPayloadAppleLiveActivity(body: "Goal!")
+        let withAlert = ParsePushPayloadAppleLiveActivity(alert: ParsePushAppleAlert(body: "Goal!"))
+        for payload in [empty, withBody, withAlert] {
+            XCTAssertNil(payload.event)
+            XCTAssertNil(payload.timestamp)
+            XCTAssertEqual(payload.priority, 5)
+            XCTAssertEqual(payload.pushType, .liveactivity)
+        }
+        XCTAssertNil(empty.alert)
+        XCTAssertEqual(withBody.alert?.body, "Goal!")
+        XCTAssertEqual(withBody, withAlert)
+    }
+
+    func testEventInitializerMatchesDeprecatedDefaults() throws {
+        // Generic code, such as decoding a `ParsePushStatus`, still reaches `init()` through
+        // `ParsePushPayloadable`, so both initializers must share the same defaults.
+        func makePayload<P: ParsePushPayloadable>(_ type: P.Type) -> P { P() }
+        var empty = makePayload(ParsePushPayloadAppleLiveActivity.self)
+        XCTAssertNil(empty.event)
+        XCTAssertNil(empty.timestamp)
+        empty.event = .update
+        empty.timestamp = 1685952000
+        XCTAssertEqual(empty, ParsePushPayloadAppleLiveActivity(event: .update, timestamp: 1685952000))
+    }
 }

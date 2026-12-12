@@ -16,7 +16,8 @@ import Foundation
 
  APNs requires `event` and `timestamp` in every Live Activity push, and Apple's examples send
  `content-state` (see `setContentState(_:)`) with each event. Neither the parse-server-push-adapter
- nor node-apn adds these fields, so use `init(event:timestamp:)` to create the payload.
+ nor node-apn adds these fields, so use `init(event:timestamp:)` to create the payload. `init()`,
+ `init(alert:)`, and `init(body:)` leave both fields `nil`, so they are deprecated.
 
  The payload sets `pushType` to `liveactivity`, so the adapter adds `.push-type.liveactivity` to the
  `appIdentifier` of each installation when `topic` is `nil`. It also sets `priority` to 5. Without a
@@ -145,9 +146,16 @@ public struct ParsePushPayloadAppleLiveActivity: ParsePushApplePayload {
     /// The lowest Live Activity priority, used by default.
     static let defaultPriority = 5
 
+    /**
+     Create a payload without the `event` and `timestamp` that APNs requires. Parse Server accepts
+     the push, but APNs rejects it for every installation, which shows only as `numFailed` in the
+     `ParsePushStatus`.
+     - note: Required by `ParsePushPayloadable`, so it cannot be removed.
+     */
+    @available(*, deprecated,
+               message: "Use init(event:timestamp:), which sets the event and timestamp APNs requires")
     public init() {
-        // Set to the lowest live activity priority by default.
-        priority = Self.defaultPriority
+        self.init(liveActivityEvent: nil, timestamp: nil)
     }
 
     /**
@@ -158,7 +166,33 @@ public struct ParsePushPayloadAppleLiveActivity: ParsePushApplePayload {
      Defaults to the current time.
      */
     public init(event: Event, timestamp: Int = Int(Date().timeIntervalSince1970)) {
+        self.init(liveActivityEvent: event, timestamp: timestamp)
+    }
+
+    /**
+     Create a payload without the `event` and `timestamp` that APNs requires.
+     - parameter alert: The alert payload for the Live Activity push notification.
+     */
+    @available(*, deprecated, message: "Use init(event:timestamp:) and set alert")
+    public init(alert: ParsePushAppleAlert) {
         self.init()
+        self.alert = alert
+    }
+
+    /**
+     Create a payload without the `event` and `timestamp` that APNs requires.
+     - parameter body: The body message to display for the Live Activity push notification.
+     */
+    @available(*, deprecated, message: "Use init(event:timestamp:) and set alert")
+    public init(body: String) {
+        self.init()
+        self.body = body
+    }
+
+    /// Sets the defaults every initializer shares, so they cannot drift apart.
+    private init(liveActivityEvent event: Event?, timestamp: Int?) {
+        // Set to the lowest live activity priority by default.
+        priority = Self.defaultPriority
         self.event = event
         self.timestamp = timestamp
     }
@@ -169,11 +203,12 @@ public struct ParsePushPayloadAppleLiveActivity: ParsePushApplePayload {
         let notificationValues = try decoder.container(keyedBy: ParsePushAppleNotificationKey.self)
         if notificationValues.contains(.aps) {
             let notification = try ParsePushAppleNotification<Self>(from: decoder)
-            self = notification.applyHeaders(to: notification.payload ?? Self())
+            let payload = notification.payload ?? Self(liveActivityEvent: nil, timestamp: nil)
+            self = notification.applyHeaders(to: payload)
             return
         }
         // The priority is a header field and is not part of the `aps` payload,
-        // so keep the same default as `init()`.
+        // so keep the same default as the other initializers.
         priority = Self.defaultPriority
         let values = try decoder.container(keyedBy: CodingKeys.self)
         do {

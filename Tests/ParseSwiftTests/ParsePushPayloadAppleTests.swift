@@ -201,24 +201,23 @@ class ParsePushPayloadAppleTests: XCTestCase, @unchecked Sendable {
     }
 
     func testParsePushAppleLiveActivity() throws {
-        var payload = ParsePushPayloadAppleLiveActivity()
-        payload.event = .start
+        var payload = ParsePushPayloadAppleLiveActivity(event: .start, timestamp: 1685952000)
         payload.alert = ParsePushAppleAlert(body: "Live!")
         XCTAssertEqual(payload.pushType, .liveactivity)
         XCTAssertEqual(payload.priority, 5)
         XCTAssertEqual(payload.description,
-                       "{\"alert\":{\"body\":\"Live!\"},\"event\":\"start\"}")
+                       "{\"alert\":{\"body\":\"Live!\"},\"event\":\"start\",\"timestamp\":1685952000}")
 
         let notification = ParsePushAppleNotification(payload: payload)
         XCTAssertEqual(notification.pushType, .liveactivity)
         XCTAssertEqual(notification.priority, 5)
         XCTAssertEqual(notification.description,
-                       "{\"aps\":{\"alert\":{\"body\":\"Live!\"},\"event\":\"start\"},\"priority\":5,\"pushType\":\"liveactivity\"}")
+                       "{\"aps\":{\"alert\":{\"body\":\"Live!\"},\"event\":\"start\",\"timestamp\":1685952000},\"priority\":5,\"pushType\":\"liveactivity\"}")
 
         let encoded = try ParseCoding.parseEncoder().encode(payload)
         let decoded = try ParseCoding.jsonDecoder().decode(ParsePushPayloadAppleLiveActivity.self, from: encoded)
         // `priority` is a notification header field that is not encoded in the `aps`
-        // payload, so decoding keeps the same default as `init()`.
+        // payload, so decoding keeps the same default as `init(event:timestamp:)`.
         XCTAssertEqual(decoded.event, .start)
         XCTAssertEqual(decoded.alert, payload.alert)
         XCTAssertEqual(decoded.priority, 5)
@@ -228,9 +227,7 @@ class ParsePushPayloadAppleTests: XCTestCase, @unchecked Sendable {
 
     func testParsePushAppleLiveActivityContent() throws {
         let contentState = LiveActivityContentState(currentHealthLevel: 0.5, eventDescription: "hi")
-        var payload = ParsePushPayloadAppleLiveActivity()
-        payload.event = .update
-        payload.timestamp = 1685952000
+        var payload = ParsePushPayloadAppleLiveActivity(event: .update, timestamp: 1685952000)
         payload.staleDate = 1685955600
         payload.dismissalDate = 1685959200
         payload.attributesType = "AdventureAttributes"
@@ -266,7 +263,7 @@ class ParsePushPayloadAppleTests: XCTestCase, @unchecked Sendable {
 
     func testParsePushAppleLiveActivityAttributes() throws {
         let attributes = LiveActivityContentState(currentHealthLevel: 1.0, eventDescription: "start")
-        let payload = ParsePushPayloadAppleLiveActivity()
+        let payload = ParsePushPayloadAppleLiveActivity(event: .start)
             .setAttributes(attributes)
         let retrievedAttributes: LiveActivityContentState = try payload.getAttributes()
         XCTAssertEqual(retrievedAttributes, attributes)

@@ -289,10 +289,8 @@ class ParsePushTests: XCTestCase, @unchecked Sendable {
 
     func testSendCommandWrapsLiveActivityUpdate() throws {
         let contentState = PushTestContentState(score: 3, status: "halftime")
-        var payload = ParsePushPayloadAppleLiveActivity()
+        let payload = ParsePushPayloadAppleLiveActivity(event: .update, timestamp: 1685952000)
             .setContentState(contentState)
-        payload.event = .update
-        payload.timestamp = 1685952000
         var push = ParsePush(payload: payload)
         push.channels = ["scores"]
         XCTAssertEqual(try encodedSendBody(push),
@@ -302,12 +300,11 @@ class ParsePushTests: XCTestCase, @unchecked Sendable {
 
     func testSendCommandWrapsLiveActivityStart() throws {
         let attributes = PushTestContentState(score: 0, status: "kickoff")
-        var payload = ParsePushPayloadAppleLiveActivity(body: "The game started")
+        var payload = ParsePushPayloadAppleLiveActivity(event: .start, timestamp: 1685952000)
             .setAttributes(attributes)
             .setContentState(attributes)
-        payload.event = .start
+        payload.alert = ParsePushAppleAlert(body: "The game started")
         payload.attributesType = "GameAttributes"
-        payload.timestamp = 1685952000
         payload.priority = 10
         let push = ParsePush(payload: payload)
         let data = try encodedSendData(push)
@@ -329,10 +326,8 @@ class ParsePushTests: XCTestCase, @unchecked Sendable {
     }
 
     func testSendCommandWrapsLiveActivityEnd() throws {
-        var payload = ParsePushPayloadAppleLiveActivity()
+        var payload = ParsePushPayloadAppleLiveActivity(event: .end, timestamp: 1685952000)
             .setContentState(PushTestContentState(score: 7, status: "final"))
-        payload.event = .end
-        payload.timestamp = 1685952000
         payload.dismissalDate = 1685959200
         let push = ParsePush(payload: payload)
         let data = try encodedSendData(push)
