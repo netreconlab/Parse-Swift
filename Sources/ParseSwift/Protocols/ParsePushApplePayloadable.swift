@@ -15,30 +15,30 @@ import Foundation
  - warning: You should add `alert`, `badge`, and `sound` properties to your type.
  They are not provided by default as they need to be type erased. You will also
  need to implement `CodingKeys`, see `ParsePushPayloadApple` for an example.
+ - important: `ParsePush` sends a type that only conforms to this protocol as it encodes
+ itself, without nesting it under `aps`. To have your type sent in the `aps` format with the
+ notification header fields next to it, conform to `ParsePushApplePayload` instead.
  */
 public protocol ParsePushApplePayloadable: ParsePushPayloadable {
-    /**
-     The payload for displaying an alert.
-     */
-    var alert: ParsePushAppleAlert? { get set }
-    /**
-     The destination topic for the notification.
-     */
-    var topic: String? { get set }
-    /**
-     Multiple notifications with same collapse identifier are displayed to the user as a single
-     notification. The value should not exceed 64 bytes.
-     */
-    var collapseId: String? { get set }
+
+    // MARK: Header and other high level information.
     /**
      The type of the notification. The value is alert or background. Specify alert when the
      delivery of your notification displays an alert, plays a sound, or badges your app’s icon.
      Specify background for silent notifications that do not interact with the user.
-     Defaults to alert if no value is set.
+     Defaults to alert if no value is set: the parse-server-push-adapter sends `alert` when
+     the request has no push type.
      - warning: Required when delivering notifications to
      devices running iOS 13 and later, or watchOS 6 and later. Ignored on earlier OS versions.
      */
     var pushType: ParsePushPayloadApple.PushType? { get set }
+
+    // MARK: APS information.
+
+    /**
+     The payload for displaying an alert.
+     */
+    var alert: ParsePushAppleAlert? { get set }
     /**
      The identifier of the `UNNotification​Category` for this push notification.
      See Apple's
@@ -78,8 +78,42 @@ public protocol ParsePushApplePayloadable: ParsePushPayloadable {
      notification summary. See [relevanceScore](https://developer.apple.com/documentation/usernotifications/unnotificationcontent/3821031-relevancescore).
      */
     var relevanceScore: Double? { get set }
+}
+
+public extension ParsePushApplePayloadable {
+
     /**
-     Specify for the `mdm` field where applicable.
+     The content of the alert message.
      */
-    var mdm: String? { get set }
+    var body: String? {
+        get {
+            alert?.body
+        }
+        set {
+            if alert != nil {
+                alert?.body = newValue
+            } else if let newBody = newValue {
+                alert = .init(body: newBody)
+            }
+        }
+    }
+
+    /**
+     Create an Apple push notification payload.
+     - parameter alert: The alert payload for the Apple push notification.
+     */
+    init(alert: ParsePushAppleAlert) {
+        self.init()
+        self.alert = alert
+    }
+
+    /**
+     Create an Apple push notification payload.
+     - parameter body: The body message to display for the Apple push notification.
+     */
+    init(body: String) {
+        self.init()
+        self.body = body
+    }
+
 }

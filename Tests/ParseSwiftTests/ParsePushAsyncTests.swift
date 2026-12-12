@@ -271,6 +271,7 @@ class ParsePushAsyncTests: XCTestCase, @unchecked Sendable {
         let appleAlert = ParsePushAppleAlert(body: "hello world")
         var anyPayload = ParsePushPayloadAny()
         anyPayload.alert = appleAlert
+        anyPayload.pushType = .alert
         var statusOnServer = ParsePushStatus<ParsePushPayloadAny>()
         statusOnServer.payload = anyPayload
         statusOnServer.objectId = objectId
@@ -296,6 +297,7 @@ class ParsePushAsyncTests: XCTestCase, @unchecked Sendable {
         let appleAlert = ParsePushAppleAlert(body: "hello world")
         var anyPayload = ParsePushPayloadAny()
         anyPayload.alert = appleAlert
+        anyPayload.pushType = .alert
         let query = Installation.query("peace" == "out")
         var statusOnServer = try ParsePushStatusResponse()
             .setPayload(anyPayload)
@@ -316,6 +318,65 @@ class ParsePushAsyncTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(found.objectId, objectId)
         XCTAssertEqual(found.payload, anyPayload.convertToApple())
         XCTAssertEqual(found.query, query.where)
+    }
+
+    @MainActor
+    func testFetchApsPayload() async throws {
+        let objectId = "yolo"
+        var applePayload = ParsePushPayloadApple(body: "hello world")
+            .setBadge(1)
+        applePayload.pushType = .background
+        applePayload.collapseId = "nope"
+        applePayload.priority = 5
+        let query = Installation.query("peace" == "out")
+        // Parse Server stores the `data` that `ParsePush` sends, which wraps Apple payloads in `aps`.
+        var statusOnServer = try ParsePushStatusResponse()
+            .setPayload(ParsePushAppleNotification(payload: applePayload))
+            .setQueryWhere(query.where)
+        statusOnServer.objectId = objectId
+        statusOnServer.createdAt = Date()
+        statusOnServer.updatedAt = statusOnServer.createdAt
+
+        let results = QueryResponse<ParsePushStatusResponse>(results: [statusOnServer], count: 1)
+        let encoded = try ParseCoding.jsonEncoder().encode(results)
+        MockURLProtocol.mockRequests { _ in
+            MockURLResponse(data: encoded, statusCode: 200)
+        }
+
+        let push = ParsePush(payload: applePayload)
+        let found = try await push.fetchStatus(objectId)
+        XCTAssertEqual(found.objectId, objectId)
+        XCTAssertEqual(found.payload, applePayload)
+        XCTAssertEqual(found.query, query.where)
+    }
+
+    @MainActor
+    func testFetchApsPayloadAsAny() async throws {
+        let objectId = "yolo"
+        var applePayload = ParsePushPayloadApple(body: "hello world")
+        applePayload.pushType = .background
+        var statusOnServer = ParsePushStatus<ParsePushAppleNotification<ParsePushPayloadApple>>()
+        statusOnServer.payload = ParsePushAppleNotification(payload: applePayload)
+        statusOnServer.objectId = objectId
+        statusOnServer.createdAt = Date()
+        statusOnServer.updatedAt = statusOnServer.createdAt
+
+        let results = QueryResponse<ParsePushStatus<ParsePushAppleNotification<ParsePushPayloadApple>>>(
+            results: [statusOnServer],
+            count: 1
+        )
+        let encoded = try ParseCoding.jsonEncoder().encode(results)
+        MockURLProtocol.mockRequests { _ in
+            MockURLResponse(data: encoded, statusCode: 200)
+        }
+
+        let push = ParsePush(payload: ParsePushPayloadAny())
+        let found = try await push.fetchStatus(objectId)
+        XCTAssertEqual(found.objectId, objectId)
+        let foundPayload = try XCTUnwrap(found.payload)
+        XCTAssertEqual(foundPayload.alert, applePayload.alert)
+        XCTAssertEqual(foundPayload.pushType, .background)
+        XCTAssertEqual(foundPayload.convertToApple(), applePayload)
     }
 
     @MainActor

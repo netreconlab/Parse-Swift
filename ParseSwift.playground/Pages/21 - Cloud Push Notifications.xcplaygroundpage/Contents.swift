@@ -138,6 +138,52 @@ push2.fetchStatus(pushStatusId) { result in
 }
 
 /*:
+ You can also start, update, and end a Live Activity with a push notification.
+ The content state has to match the `ContentState` of your `ActivityAttributes`.
+ The "Cloud Push Live Activities" page walks through a real Live Activity
+ from start to end.
+ */
+struct ScoreContentState: Codable, Sendable {
+    var homeScore: Int
+    var awayScore: Int
+}
+
+/*:
+ APNs requires `event` and `timestamp` in every Live Activity push, and nothing
+ adds them for you, so create the payload with `init(event:timestamp:)`.
+ The timestamp defaults to the current time.
+ */
+let liveActivityPayload = ParsePushPayloadAppleLiveActivity(event: .update)
+    .setContentState(ScoreContentState(homeScore: 1, awayScore: 0))
+
+/*:
+ A Live Activity has its own push token, which is not the device token your app
+ registers for regular notifications. The parse-server-push-adapter sends to the
+ `deviceToken` of every installation the query matches, so the app has to save the
+ activity's push token where your query can find it. In this example, when the app
+ receives a token from `Activity.pushTokenUpdates`, it saves an installation with
+ that token as its `deviceToken`, its bundle identifier as `appIdentifier`, `ios` as
+ `deviceType`, and a custom `liveActivityId` key that identifies the activity.
+ To start a Live Activity, save the token from `Activity.pushToStartTokenUpdates`
+ the same way.
+
+ Leave `topic` empty so the parse-server-push-adapter can add the
+ `.push-type.liveactivity` suffix to your app identifier.
+ */
+let liveActivityQuery = Installation.query("liveActivityId" == "game-123")
+let liveActivityPush = ParsePush(payload: liveActivityPayload, query: liveActivityQuery)
+
+//: You can send the push notification whenever you are ready.
+liveActivityPush.send { result in
+    switch result {
+    case .success(let statusId):
+        print("The Live Activity push was created with id: \"\(statusId)\"")
+    case .failure(let error):
+        print("Could not create push: \(error)")
+    }
+}
+
+/*:
  You can also send push notifications using Firebase Cloud Messanger.
  */
 let helloNotification = ParsePushFirebaseNotification(body: "Hello from ParseSwift using FCM!")

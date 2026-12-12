@@ -11,110 +11,89 @@ import Foundation
 // swiftlint:disable line_length
 
 /// The payload data for an Apple push notification.
-public struct ParsePushPayloadApple: ParsePushApplePayloadable {
-    /**
-     The background notification flag. If you are a writing an app using the Remote Notification
-     Background Mode introduced in iOS7 (a.k.a. “Background Push”), set this value to
-     1 to trigger a background update. For more informaiton, see [Apple's documentation](https://developer.apple.com/documentation/usernotifications/setting_up_a_remote_notification_server/pushing_background_updates_to_your_app).
-     - warning: For Apple OS's only. You also have to set `pushType` starting iOS 13
-     and watchOS 6.
-     */
-    public var contentAvailable: Int?
-    /**
-     The notification service app extension flag. Set this value to 1 to trigger the system to pass the notification to your notification service app extension before delivery. Use your extension to modify the notification’s content. For more informaiton, see [Apple's documentation](https://developer.apple.com/documentation/usernotifications/modifying_content_in_newly_delivered_notifications).
-     - warning: You also have to set `pushType` starting iOS 13
-     and watchOS 6.
-     */
-    public var mutableContent: Int?
-    /**
-     The priority of the notification. Specify 10 to send the notification immediately.
-     Specify 5 to send the notification based on power considerations on the user’s device.
-     See Apple's [documentation](https://developer.apple.com/documentation/usernotifications/setting_up_a_remote_notification_server/sending_notification_requests_to_apns)
-     for more information.
-     - warning: For Apple OS's only.
-     */
-    public var priority: Int?
+public struct ParsePushPayloadApple: ParsePushApplePayload {
 
+    // MARK: Header and other high level information.
+    public var collapseId: String?
+    public var priority: Int?
+    public var pushType: PushType? = .alert
     public var topic: String?
 
-    public var collapseId: String?
+    // MARK: Broadcast push notification information.
+    public var id: UUID?
+    public var requestId: UUID?
+    public var channelId: String?
 
+    // MARK: APS information.
+    public var contentAvailable: Int?
+    public var mutableContent: Int?
     public var relevanceScore: Double?
-
     public var targetContentId: String?
-
     public var interruptionLevel: String?
-
-    public var pushType: PushType? = .alert
-
     public var category: String?
-
     public var urlArgs: [String]?
-
     public var threadId: String?
-
-    public var mdm: String?
-
+    /**
+     The criteria the system evaluates to determine if it displays the notification in the current Focus.
+     For more information, see [SetFocusFilterIntent](https://developer.apple.com/documentation/AppIntents/SetFocusFilterIntent).
+     */
+    public var filterCriteria: String?
     public var alert: ParsePushAppleAlert?
 
-    /**
-     The content of the alert message.
-     */
-    public var body: String? {
-        get {
-            alert?.body
-        }
-        set {
-            if alert != nil {
-                alert?.body = newValue
-            } else if let newBody = newValue {
-                alert = .init(body: newBody)
-            }
-        }
-    }
     var badge: AnyCodable?
     var sound: AnyCodable?
 
-    /// The type of notification.
+    /// The type of notification. The value is sent as the `apns-push-type` header.
+    /// For more details, see [Apple Documentation](https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns).
     public enum PushType: String, Codable, Sendable {
         /// Send as an alert.
         case alert
         /// Send as a background notification.
         case background
+        /// Send as a location query notification.
+        case location
+        /// Send as a Voice-over-IP notification.
+        case voip
+        /// Send as a watchOS complication notification.
+        case complication
+        /// Send as a File Provider notification.
+        case fileprovider
+        /// Send as a mobile device management notification.
+        case mdm
+        /// Send as a Push to Talk notification.
+        case pushtotalk
+        /// Send as a Live Activity notification.
+        case liveactivity
     }
 
     enum CodingKeys: String, CodingKey {
         case relevanceScore = "relevance-score"
-        case targetContentId = "targetContentIdentifier"
+        case targetContentId = "target-content-id"
         case mutableContent = "mutable-content"
         case contentAvailable = "content-available"
-        case pushType = "push_type"
-        case collapseId = "collapse_id"
-        case category, sound, badge, alert, threadId,
-             mdm, priority, topic, interruptionLevel,
-             urlArgs
+        case interruptionLevel = "interruption-level"
+        case urlArgs = "url-args"
+        case threadId = "thread-id"
+        case filterCriteria = "filter-criteria"
+        case category, sound, badge, alert
     }
 
     public init() {}
 
-    /**
-     Create an instance of `ParsePushPayloadApple` .
-     - parameter alert: The alert payload for the Apple push notification.
-     */
-    public init(alert: ParsePushAppleAlert) {
-        self.alert = alert
-    }
-
-    /**
-     Create an instance of `ParsePushPayloadApple` .
-     - parameter body: The body message to display for the Apple push notification.
-     */
-    public init(body: String) {
-        self.body = body
-    }
-
     public init(from decoder: Decoder) throws {
+        // A push request sent by this SDK nests the payload under `aps` and keeps
+        // the header fields next to it, so decode that format when it is present.
+        let notificationValues = try decoder.container(keyedBy: ParsePushAppleNotificationKey.self)
+        if notificationValues.contains(.aps) {
+            let notification = try ParsePushAppleNotification<Self>(from: decoder)
+            self = notification.applyHeaders(to: notification.payload ?? Self())
+            return
+        }
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        // Earlier versions of the SDK sent a flat format that used other names for some
+        // `aps` keys and kept the header fields in the payload. That format can still be
+        // in the `payload` of older `ParsePushStatus` objects, so fall back to those keys.
+        let legacyValues = try decoder.container(keyedBy: LegacyCodingKeys.self)
         do {
             alert = try values.decode(ParsePushAppleAlert.self, forKey: .alert)
         } catch {
@@ -124,20 +103,43 @@ public struct ParsePushPayloadApple: ParsePushApplePayloadable {
         }
         relevanceScore = try values.decodeIfPresent(Double.self, forKey: .relevanceScore)
         targetContentId = try values.decodeIfPresent(String.self, forKey: .targetContentId)
+            ?? legacyValues.decodeIfPresent(String.self, forKey: .targetContentId)
         mutableContent = try values.decodeIfPresent(Int.self, forKey: .mutableContent)
         contentAvailable = try values.decodeIfPresent(Int.self, forKey: .contentAvailable)
-        priority = try values.decodeIfPresent(Int.self, forKey: .priority)
-        pushType = try values.decodeIfPresent(Self.PushType.self, forKey: .pushType)
-        collapseId = try values.decodeIfPresent(String.self, forKey: .collapseId)
         category = try values.decodeIfPresent(String.self, forKey: .category)
         sound = try values.decodeIfPresent(AnyCodable.self, forKey: .sound)
         badge = try values.decodeIfPresent(AnyCodable.self, forKey: .badge)
         threadId = try values.decodeIfPresent(String.self, forKey: .threadId)
-        mdm = try values.decodeIfPresent(String.self, forKey: .mdm)
-        topic = try values.decodeIfPresent(String.self, forKey: .topic)
+            ?? legacyValues.decodeIfPresent(String.self, forKey: .threadId)
         interruptionLevel = try values.decodeIfPresent(String.self, forKey: .interruptionLevel)
+            ?? legacyValues.decodeIfPresent(String.self, forKey: .interruptionLevel)
         urlArgs = try values.decodeIfPresent([String].self, forKey: .urlArgs)
+            ?? legacyValues.decodeIfPresent([String].self, forKey: .urlArgs)
+        filterCriteria = try values.decodeIfPresent(String.self, forKey: .filterCriteria)
+        try decodeLegacyHeaders(legacyValues)
     }
+
+    /// The keys of the flat format sent by earlier versions of the SDK that differ from `CodingKeys`.
+    enum LegacyCodingKeys: String, CodingKey {
+        case targetContentId = "targetContentIdentifier"
+        case pushType = "push_type"
+        case collapseId = "collapse_id"
+        case threadId, interruptionLevel, urlArgs, priority, topic
+    }
+
+    /// Read the header fields that the flat format of earlier versions kept in the payload.
+    /// A missing `push_type` keeps the default `pushType`.
+    mutating func decodeLegacyHeaders(_ values: KeyedDecodingContainer<LegacyCodingKeys>) throws {
+        priority = try values.decodeIfPresent(Int.self, forKey: .priority)
+        topic = try values.decodeIfPresent(String.self, forKey: .topic)
+        collapseId = try values.decodeIfPresent(String.self, forKey: .collapseId)
+        if let legacyPushType = try values.decodeIfPresent(PushType.self, forKey: .pushType) {
+            pushType = legacyPushType
+        }
+    }
+}
+
+extension ParsePushPayloadApple {
 
     /**
      Set the name of a sound file in your app’s main bundle or in the Library/Sounds folder
