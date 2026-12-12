@@ -2,7 +2,7 @@
 //  ParsePushPayloadAppleLiveActivityTests.swift
 //  ParseSwift
 //
-//  Created by Relay on 12/10/26.
+//  Created by Corey Baker on 12/10/26.
 //  Copyright © 2026 Network Reconnaissance Lab. All rights reserved.
 //
 
