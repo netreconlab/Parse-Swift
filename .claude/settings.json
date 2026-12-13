@@ -46,7 +46,39 @@
       "Read(./**/*.p12)",
       "Read(./**/*.mobileprovision)",
       "Read(./**/*.key)",
-      "Read(./**/.netrc)"
+      "Read(./**/.netrc)",
+      "Bash(git push * main)",
+      "Bash(git push * *:main)",
+      "Bash(git push * refs/heads/main)",
+      "Bash(git * push * main)",
+      "Bash(git * push * *:main)",
+      "Bash(git * push * refs/heads/main)",
+      "Bash(git push * master)",
+      "Bash(git push * *:master)",
+      "Bash(git push * refs/heads/master)",
+      "Bash(git * push * master)",
+      "Bash(git * push * *:master)",
+      "Bash(git * push * refs/heads/master)",
+      "Bash(git push * *:refs/heads/main)",
+      "Bash(git push * main *)",
+      "Bash(git * push * *:refs/heads/main)",
+      "Bash(git * push * main *)",
+      "Bash(git push * *:refs/heads/master)",
+      "Bash(git push * master *)",
+      "Bash(git * push * *:refs/heads/master)",
+      "Bash(git * push * master *)",
+      "Bash(git push * *:main *)",
+      "Bash(git push * refs/heads/main *)",
+      "Bash(git push * *:refs/heads/main *)",
+      "Bash(git * push * *:main *)",
+      "Bash(git * push * refs/heads/main *)",
+      "Bash(git * push * *:refs/heads/main *)",
+      "Bash(git push * *:master *)",
+      "Bash(git push * refs/heads/master *)",
+      "Bash(git push * *:refs/heads/master *)",
+      "Bash(git * push * *:master *)",
+      "Bash(git * push * refs/heads/master *)",
+      "Bash(git * push * *:refs/heads/master *)"
     ],
     "ask": [
       "Bash(git push *--delete*)",
@@ -97,7 +129,9 @@
       "Bash(git checkout -- *)",
       "Bash(git * checkout -- *)",
       "Bash(git restore *)",
-      "Bash(git * restore *)"
+      "Bash(git * restore *)",
+      "Bash(gh pr merge*)",
+      "Bash(gh * pr merge*)"
     ]
   }
 }
