@@ -231,6 +231,7 @@ jobs:
           RELAY_ASSETS_REPO: ${{ vars.RELAY_ASSETS_REPO }}
           RELAY_REVIEW_MODEL: ${{ vars.RELAY_REVIEW_MODEL }}
           RELAY_REVIEW_EFFORT: ${{ vars.RELAY_REVIEW_EFFORT }}
+          RELAY_REVIEW_MAX_TURNS: ${{ vars.RELAY_REVIEW_MAX_TURNS }}
         run: |
           RELAY_HOME="$RUNNER_TEMP/relay"
           echo "RELAY_HOME=$RELAY_HOME" >> "$GITHUB_ENV"
