@@ -172,6 +172,7 @@ jobs:
           RELAY_DISCUSSION_CATEGORY: ${{ vars.RELAY_DISCUSSION_CATEGORY }}
           RELAY_TASK_MODEL: ${{ vars.RELAY_TASK_MODEL }}
           RELAY_TASK_EFFORT: ${{ vars.RELAY_TASK_EFFORT }}
+          RELAY_TASK_MAX_TURNS: ${{ vars.RELAY_TASK_MAX_TURNS }}
           # This workflow has the document steps below.
           RELAY_DOCUMENTS: "true"
         run: |
