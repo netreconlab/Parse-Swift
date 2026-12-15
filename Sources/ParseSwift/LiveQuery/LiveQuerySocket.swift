@@ -36,6 +36,8 @@ final class LiveQuerySocket: NSObject, @unchecked Sendable {
 
     func createTask(_ url: URL, taskDelegate: LiveQuerySocketDelegate) async -> URLSessionWebSocketTask {
         let task = session.webSocketTask(with: url)
+        // A message larger than this fails the receive and drops the socket.
+        task.maximumMessageSize = Parse.configuration.liveQueryMaxMessageSize
         await tasks.updateDelegates([task: taskDelegate])
         return task
     }
@@ -49,6 +51,9 @@ final class LiveQuerySocket: NSObject, @unchecked Sendable {
         let delegates = await tasks.getDelegates()
         for (_, client) in delegates {
             await client.close()
+            // Each subscription message was encoded once, with the session token
+            // of the time, and would be sent unchanged on every later connection.
+            await client.removeAllSubscriptions()
         }
     }
 }
@@ -93,22 +98,24 @@ extension LiveQuerySocket {
             return
         }
         await tasks.updateReceivers([task: true])
-		let delegates = await self.tasks.getDelegates()
 		do {
 
 			let result = try await task.receive()
 			await self.tasks.removeReceivers([task])
+			// Look up the delegate after receiving so a task that was
+			// removed while waiting (e.g. by `close()`) is not delivered.
+			let delegates = await self.tasks.getDelegates()
 
 			switch result {
 			case .string(let message):
 				if let data = message.data(using: .utf8) {
-					await delegates[task]?.received(data)
+					await delegates[task]?.received(data, from: task)
 				} else {
 					let parseError = ParseError(
 						code: .otherCause,
 						message: "Could not encode LiveQuery string as data"
 					)
-					delegates[task]?.receivedError(parseError)
+					delegates[task]?.receivedError(parseError, from: task)
 				}
 				await self.receive(task)
 			case .data(let data):
@@ -121,7 +128,8 @@ extension LiveQuerySocket {
 
 		} catch {
 			await self.tasks.removeReceivers([task])
-			delegates[task]?.receivedError(error)
+			let delegates = await self.tasks.getDelegates()
+			delegates[task]?.receivedError(error, from: task)
 		}
     }
 }
@@ -147,6 +155,7 @@ extension LiveQuerySocket: URLSessionWebSocketDelegate {
         Task {
             let delegates = await tasks.getDelegates()
             await delegates[webSocketTask]?.status(.open,
+                                                   from: webSocketTask,
                                                    closeCode: nil,
                                                    reason: nil)
         }
@@ -159,6 +168,7 @@ extension LiveQuerySocket: URLSessionWebSocketDelegate {
         Task {
             let delegates = await tasks.getDelegates()
             await delegates[webSocketTask]?.status(.closed,
+                                                   from: webSocketTask,
                                                    closeCode: closeCode,
                                                    reason: reason)
         }

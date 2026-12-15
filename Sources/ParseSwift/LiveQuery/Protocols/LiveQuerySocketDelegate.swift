@@ -13,14 +13,16 @@ import FoundationNetworking
 
 protocol LiveQuerySocketDelegate: NSObjectProtocol, Sendable {
     func status(_ status: LiveQuerySocket.Status,
+                from task: URLSessionWebSocketTask,
                 closeCode: URLSessionWebSocketTask.CloseCode?,
                 reason: Data?) async
     func close() async
-    func receivedError(_ error: Error)
+    func removeAllSubscriptions() async
+    func receivedError(_ error: Error, from task: URLSessionWebSocketTask)
     func receivedUnsupported(_ data: Data?, socketMessage: URLSessionWebSocketTask.Message?)
     func received(challenge: URLAuthenticationChallenge,
                   completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void)
-    func received(_ data: Data) async
+    func received(_ data: Data, from task: URLSessionWebSocketTask) async
     #if !os(watchOS)
     func received(_ metrics: URLSessionTaskTransactionMetrics)
     #endif

@@ -61,6 +61,7 @@ internal func initialize(
     maxConnectionAttempts: Int = 5,
     liveQueryConnectionAdditionalProperties: Bool = true,
     liveQueryMaxConnectionAttempts: Int = 20,
+    liveQueryMaxMessageSize: Int = 16_777_216,
     testing: Bool = false,
     testLiveQueryDontCloseSocket: Bool = false,
     authentication: (@Sendable (URLAuthenticationChallenge,
@@ -88,6 +89,7 @@ internal func initialize(
         maxConnectionAttempts: maxConnectionAttempts,
         liveQueryConnectionAdditionalProperties: liveQueryConnectionAdditionalProperties,
         liveQueryMaxConnectionAttempts: liveQueryMaxConnectionAttempts,
+        liveQueryMaxMessageSize: liveQueryMaxMessageSize,
         authentication: authentication
     )
     configuration.isMigratingFromObjcSDK = migratingFromObjcSDK
@@ -277,8 +279,14 @@ public func initialize(configuration: ParseConfiguration) async throws { // swif
  - parameter maxConnectionAttempts: Maximum number of times to try to connect to Parse Server.
  Defaults to 5.
  - parameter liveQueryConnectionAdditionalProperties: Send additional information when establishing Parse LiveQuery connections.
- - parameter liveQueryMaxConnectionAttempts: Maximum number of times to try to connect to a Parse
- LiveQuery Server. Defaults to 20.
+ - parameter liveQueryMaxConnectionAttempts: Maximum number of times in a row to try to connect to a Parse
+ LiveQuery Server. After that many failed attempts the client closes and stays closed until
+ `open()` or `reconnect()` is called or a new subscription is made, so an app should call
+ `reconnect()` when it returns to the foreground or its network comes back. Attempts are up to
+ 30 seconds apart. For a client that should keep retrying on its own, set a large value.
+ Set it to 1 or more. Defaults to 20.
+ - parameter liveQueryMaxMessageSize: The largest message, in bytes, that a Parse LiveQuery
+ connection accepts from the server. A larger message fails the connection. Defaults to 16 MiB.
  - parameter parseFileTransfer: Override the default transfer behavior for `ParseFile`'s.
  Allows for direct uploads to other file storage providers.
  - parameter authentication: A callback block that will be used to receive/accept/decline network challenges.
@@ -314,6 +322,7 @@ public func initialize(
     maxConnectionAttempts: Int = 5,
     liveQueryConnectionAdditionalProperties: Bool = true,
     liveQueryMaxConnectionAttempts: Int = 20,
+    liveQueryMaxMessageSize: Int = 16_777_216,
     parseFileTransfer: ParseFileTransferable? = nil,
     authentication: (@Sendable (URLAuthenticationChallenge,
                       (URLSession.AuthChallengeDisposition,
@@ -340,6 +349,7 @@ public func initialize(
         maxConnectionAttempts: maxConnectionAttempts,
         liveQueryConnectionAdditionalProperties: liveQueryConnectionAdditionalProperties,
         liveQueryMaxConnectionAttempts: liveQueryMaxConnectionAttempts,
+        liveQueryMaxMessageSize: liveQueryMaxMessageSize,
         parseFileTransfer: parseFileTransfer,
         authentication: authentication
     )

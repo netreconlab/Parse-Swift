@@ -181,8 +181,18 @@ Task {
     await ParseLiveQuery.client?.close()
 }
 
-//: To close all LiveQuery connections use:
-// ParseLiveQuery.client?.closeAll()
+//: To close all LiveQuery connections and forget their subscriptions use:
+// await ParseLiveQuery.client?.closeAll()
+
+//: To drop the current connection, whatever its status, and connect again right away
+//: while keeping all subscriptions, use the following. A good time to call it is when
+//: your app returns to the foreground or its network comes back. After
+//: `liveQueryMaxConnectionAttempts` failed attempts in a row (20 by default), the client
+//: stops retrying until you call `open()` or `reconnect()` or make a new subscription.
+// await ParseLiveQuery.client?.reconnect()
+
+//: LiveQuery events larger than `liveQueryMaxMessageSize` (16 MiB by default) fail the
+//: connection. Raise it in `ParseSwift.initialize()` if your objects are bigger.
 
 //: Ping the LiveQuery server. This should produce an error
 //: because LiveQuery is disconnected.
