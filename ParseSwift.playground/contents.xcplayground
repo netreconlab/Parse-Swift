@@ -24,5 +24,6 @@
         <page name='21 - Cloud Push Notifications'/>
         <page name='22 - Cloud Hook Functions'/>
         <page name='23 - Cloud Hook Triggers'/>
+        <page name='24 - Cloud Push Live Activities'/>
     </pages>
 </playground>
