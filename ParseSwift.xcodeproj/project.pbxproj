@@ -127,6 +127,7 @@
 		705025EB285153BC008D6624 /* ParsePushApplePayloadable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 705025EA285153BC008D6624 /* ParsePushApplePayloadable.swift */; };
 		705025F02851542D008D6624 /* ParsePushFirebasePayloadable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 705025EF2851542D008D6624 /* ParsePushFirebasePayloadable.swift */; };
 		70510AAC259EE25E00FEA700 /* LiveQuerySocket.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70510AAB259EE25E00FEA700 /* LiveQuerySocket.swift */; };
+		70B8E0612F0A283000440283 /* LiveQueryWebSocketTask.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70B8E0602F0A283000440283 /* LiveQueryWebSocketTask.swift */; };
 		7051E2E22986F10D00ABFC7E /* SocketTasks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7051E2E12986F10D00ABFC7E /* SocketTasks.swift */; };
 		7051E2E72987042500ABFC7E /* Subscriptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7051E2E62987042500ABFC7E /* Subscriptions.swift */; };
 		70572671259033A700F0ADD5 /* ParseFileManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70572670259033A700F0ADD5 /* ParseFileManager.swift */; };
@@ -479,6 +480,7 @@
 		705025EA285153BC008D6624 /* ParsePushApplePayloadable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParsePushApplePayloadable.swift; sourceTree = "<group>"; };
 		705025EF2851542D008D6624 /* ParsePushFirebasePayloadable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParsePushFirebasePayloadable.swift; sourceTree = "<group>"; };
 		70510AAB259EE25E00FEA700 /* LiveQuerySocket.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveQuerySocket.swift; sourceTree = "<group>"; };
+		70B8E0602F0A283000440283 /* LiveQueryWebSocketTask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveQueryWebSocketTask.swift; sourceTree = "<group>"; };
 		7051E2E12986F10D00ABFC7E /* SocketTasks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocketTasks.swift; sourceTree = "<group>"; };
 		7051E2E62987042500ABFC7E /* Subscriptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Subscriptions.swift; sourceTree = "<group>"; };
 		70572670259033A700F0ADD5 /* ParseFileManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParseFileManager.swift; sourceTree = "<group>"; };
@@ -1074,6 +1076,7 @@
 			children = (
 				7064369A273313D5007C6461 /* LiveQueryConstants.swift */,
 				70510AAB259EE25E00FEA700 /* LiveQuerySocket.swift */,
+				70B8E0602F0A283000440283 /* LiveQueryWebSocketTask.swift */,
 				7003959425A10DFC0052CB31 /* Messages.swift */,
 				700395A225A119430052CB31 /* Operations.swift */,
 				7003960825A184EF0052CB31 /* ParseLiveQuery.swift */,
@@ -1689,6 +1692,7 @@
 				70385E762858E1000084D306 /* ParseHookFunctionable.swift in Sources */,
 				703B095326BF47FD005A112F /* ParseTwitter+async.swift in Sources */,
 				7051E2E22986F10D00ABFC7E /* SocketTasks.swift in Sources */,
+				70B8E0612F0A283000440283 /* LiveQueryWebSocketTask.swift in Sources */,
 				70CE0ABC285F8FF900DAEA86 /* ParseTypeable.swift in Sources */,
 				70BC9890252A5B5C00FF3074 /* Objectable.swift in Sources */,
 				916E207F29D8EB6800C21EC6 /* ParseOperationIncrementDouble.swift in Sources */,
